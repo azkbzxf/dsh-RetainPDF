@@ -480,6 +480,7 @@ function sanitizeFilename(name) {
 function friendlyError(error) {
   const msg = String(error?.message || error || 'Unknown error');
   if (error?.code === 'UNSUPPORTED_PAGE_GEOMETRY' || /\/Rotate value/i.test(msg)) return '该 PDF 页面带有旋转（/Rotate 非 0），当前版本还不能安全回填译文。请先用 PDF 工具将页面旋转规范化后再试（原文件未被修改）。';
+  if (/supports at most \d+ pages per job|can process at most \d+ pages/i.test(msg)) return `所选页码超过单任务上限 ${MAX_PAGES} 页。请分段翻译，例如 1-${MAX_PAGES}、${MAX_PAGES + 1}-${MAX_PAGES * 2}；原文件未被修改。`;
   if (/MAX_TOKENS/i.test(msg)) return '模型输出被截断，未能返回完整译文。请减少单次翻译页数，或换用输出上限更大的模型。';
   if (error?.code === 'TIMEOUT' || /^TIMEOUT:/i.test(msg)) return '翻译模型响应超时，请稍后重试或换用其他已配置模型。';
   if (/RATE_LIMIT/i.test(msg)) return '翻译模型当前被限流，请稍后重试或换用其他已配置模型。';

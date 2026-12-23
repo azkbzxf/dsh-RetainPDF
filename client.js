@@ -47,7 +47,11 @@ window.__ModuleLoader__.load({
         'label.model': '翻译模型',
         'label.glossary': '术语表与高级设置',
         'pages.placeholder': '如 1-3、2,5,8 或 all',
-        'pages.hint': '默认翻译前 3 页（不足 3 页时翻译全部）；也可填 2,5,8 或 all。',
+        'pages.hint': '默认翻译前 3 页（不足 3 页时翻译全部）；点击“整个文档”可一键选择全部页码（单任务最多 60 页），也可手动填 2,5,8 或 all。',
+        'pages.presets': '快捷选择翻译页码',
+        'pages.first': '前 3 页',
+        'pages.whole': '整个文档',
+        'pages.wholeTitle': '一键选择整个文档（单任务最多 60 页）',
         'mode.auto': '自动',
         'mode.autoHint': '有文本层直接读取；扫描页自动 OCR',
         'mode.force': '强制 OCR',
@@ -168,7 +172,11 @@ window.__ModuleLoader__.load({
         'label.model': 'Translation model',
         'label.glossary': 'Glossary & advanced options',
         'pages.placeholder': 'e.g. 1-3, 2,5,8 or all',
-        'pages.hint': 'The first 3 pages are translated by default (or all pages if the PDF is shorter). Use a range or "all".',
+        'pages.hint': 'The first 3 pages are translated by default (or all pages if the PDF is shorter). Click "Whole document" to select every page at once (up to 60 pages per job), or type a range such as 2,5,8.',
+        'pages.presets': 'Quick page selection',
+        'pages.first': 'First 3 pages',
+        'pages.whole': 'Whole document',
+        'pages.wholeTitle': 'Select the whole document with one click (up to 60 pages per job)',
         'mode.auto': 'Auto',
         'mode.autoHint': 'Read the text layer; run OCR only on scanned pages',
         'mode.force': 'Force OCR',
@@ -431,6 +439,9 @@ window.__ModuleLoader__.load({
         group.models.push(model);
       }
       const selectedValue = options.provider && options.model ? `${options.provider}\u0000${options.model}` : '';
+      const pagesValue = String(options.pages || '').trim().toLowerCase();
+      const isAllPages = pagesValue === 'all' || pagesValue === '全部';
+      const isFirstPages = pagesValue === '1-3';
       const selectModel = (value) => {
         const [provider, ...rest] = value.split('\u0000');
         store.set({ options: { ...options, provider, model: rest.join('\u0000') } });
@@ -545,9 +556,15 @@ window.__ModuleLoader__.load({
                   h(Icon, { name: 'chevron', size: 14 }),
                 ),
               ),
-              h('label', { className: 'rp-field' },
-                h('span', { className: 'rp-label' }, t('label.pages')),
-                h('input', { className: 'rp-input', type: 'text', value: options.pages, placeholder: t('pages.placeholder'), onChange: (e) => setOption('pages', e.target.value), spellCheck: false }),
+              h('div', { className: 'rp-field' },
+                h('div', { className: 'rp-label-row' },
+                  h('label', { className: 'rp-label', htmlFor: 'rp-pages-input' }, t('label.pages')),
+                  h('div', { className: 'rp-pages-presets', role: 'group', 'aria-label': t('pages.presets') },
+                    h('button', { type: 'button', className: `rp-page-preset${isFirstPages ? ' is-active' : ''}`, 'aria-pressed': isFirstPages ? 'true' : 'false', onClick: () => setOption('pages', '1-3') }, t('pages.first')),
+                    h('button', { type: 'button', className: `rp-page-preset rp-page-preset-all${isAllPages ? ' is-active' : ''}`, 'aria-pressed': isAllPages ? 'true' : 'false', title: t('pages.wholeTitle'), onClick: () => setOption('pages', 'all') }, h(Icon, { name: 'layers', size: 12 }), t('pages.whole')),
+                  ),
+                ),
+                h('input', { id: 'rp-pages-input', className: 'rp-input', type: 'text', value: options.pages, placeholder: t('pages.placeholder'), onChange: (e) => setOption('pages', e.target.value), spellCheck: false }),
               ),
             ),
             h('div', { className: 'rp-field' },
@@ -990,6 +1007,13 @@ window.__ModuleLoader__.load({
 .rp-field-row{display:grid;grid-template-columns:1fr 1fr;gap:11px}
 .rp-field{display:flex;flex-direction:column;gap:6px;min-width:0}
 .rp-label-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rp-pages-presets{display:inline-flex;align-items:center;gap:4px}
+.rp-page-preset{display:inline-flex;align-items:center;gap:3px;height:23px;padding:0 8px;border-radius:7px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.3));background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-secondary,#667085);font:inherit;font-size:10.5px;font-weight:600;line-height:1;cursor:pointer;white-space:nowrap;transition:background .15s ease,border-color .15s ease,color .15s ease}
+.rp-page-preset:hover{border-color:var(--rp-teal,#146f80);color:var(--rp-teal,#146f80)}
+.rp-page-preset.is-active{background:var(--rp-teal,#146f80);border-color:var(--rp-teal,#146f80);color:#fff}
+.rp-page-preset.is-active:hover{color:#fff}
+.rp-page-preset:focus-visible{outline:2px solid var(--rp-teal,#146f80);outline-offset:2px}
+.rp-page-preset-all{padding:0 9px}
 .rp-label{font-size:11.5px;font-weight:650;letter-spacing:.02em;color:var(--dsw-alias-label-secondary,#667085)}
 .rp-input{width:100%;height:36px;padding:0 11px;border-radius:9px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.34));background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary,#182230);font:inherit;font-size:13px;line-height:1.4;outline:none;transition:border-color .15s ease,box-shadow .15s ease}
 .rp-input:hover{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 42%,var(--dsw-alias-border-l2,transparent))}
