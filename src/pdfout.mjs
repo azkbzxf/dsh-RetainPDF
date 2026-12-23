@@ -120,9 +120,13 @@ function ellipsizeLine(line, font, fontSize, maxWidth) {
 
 function nextBlockBelow(block, blocks) {
   let nearest = null;
+  // OCR line boxes often touch or overlap the next paragraph by a point or two.
+  // Treat such a block as lying below this one instead of skipping over it to
+  // a farther block and drawing into the intervening paragraph.
+  const tolerance = Math.max(2, block.fontSize * 0.25);
   for (const other of blocks) {
     if (other === block) continue;
-    if (other.bbox.y1 >= block.bbox.y0 - 0.5) continue;
+    if (other.bbox.y1 > block.bbox.y0 + tolerance) continue;
     const overlapX = Math.min(block.bbox.x1, other.bbox.x1) - Math.max(block.bbox.x0, other.bbox.x0);
     if (overlapX <= 0) continue;
     if (!nearest || other.bbox.y1 > nearest.bbox.y1) nearest = other;
@@ -184,7 +188,10 @@ function overlapsSibling(block, blocks) {
     const overlapX = Math.min(a.x1, other.bbox.x1) - Math.max(a.x0, other.bbox.x0);
     if (overlapX <= 1) continue;
     const overlapY = Math.min(a.y1, other.bbox.y1) - Math.max(a.y0, other.bbox.y0);
-    if (overlapY > 0.5) return true;
+    const smallerHeight = Math.min(a.y1 - a.y0, other.bbox.y1 - other.bbox.y0);
+    // Tiny boundary overlaps between consecutive OCR paragraphs are harmless;
+    // only an overlap that eats a meaningful share of a block is ambiguous.
+    if (overlapY > 0.5 && overlapY > Math.max(0.5, smallerHeight * 0.08)) return true;
   }
   return false;
 }
