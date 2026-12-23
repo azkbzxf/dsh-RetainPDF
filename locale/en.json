@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "RetainPDF document translation",
+    "description": "Click RetainPDF in the session header, drop in a PDF, then choose the target language, pages (the first 3 by default, or all if shorter; up to 60 pages per job and 120 MB), and text recognition mode. The current session model is preselected and any other chat model configured in DSH can be chosen. Scanned pages are processed locally with PP-OCRv6 and layout analysis; only text blocks are sent to the selected model, and translated text is written back into the original pages. Review source and translation side by side, then download the translated PDF or bilingual Markdown. Model failures keep the source text and show a notice; temporary files are removed after job expiry or when the plugin is disabled.",
+    "detail": "docs/DETAIL.md"
+  }
+}

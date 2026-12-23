@@ -1,0 +1,81 @@
+{
+  "name": "dsh-retainpdf",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "DSH plugin: layout-preserving PDF translation with local PP-OCRv6 OCR, models already configured in DeepSeek Harness, and side-by-side preview.",
+  "license": "MIT",
+  "author": "azkbzxf",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/azkbzxf/dsh-RetainPDF.git"
+  },
+  "homepage": "https://github.com/azkbzxf/dsh-RetainPDF#readme",
+  "bugs": {
+    "url": "https://github.com/azkbzxf/dsh-RetainPDF/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "pdf",
+    "translate",
+    "ocr",
+    "pp-ocrv6",
+    "retainpdf",
+    "layout-preserving"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "src",
+    "assets/NotoSansSC-VF.ttf",
+    "assets/OFL-NotoSansSC.txt",
+    "assets/icon-180.png",
+    "assets/icon-512.png",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "docs",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "screenshots.json"
+  ],
+  "scripts": {
+    "check": "node --check index.js && node --check client.js && node --check scripts/smoke.mjs && node --check src/ocr.mjs && node --check src/layout.mjs && node --check src/pdfdoc.mjs && node --check src/translator.mjs && node --check src/fontkit-adapter.mjs && node --check src/pdfout.mjs && node --check src/jobs.mjs && node --check src/pipeline-worker.mjs && node --check src/worker-client.mjs",
+    "test": "node scripts/smoke.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=22",
+    "dsh": "^0.3.0-rc.3"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "0.1.80",
+    "fontkit": "^3.1.1",
+    "onnxruntime-node": "1.31.1",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "4.10.38",
+    "yaml": "2.8.1"
+  }
+}

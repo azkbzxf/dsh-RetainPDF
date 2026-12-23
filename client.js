@@ -1,0 +1,1169 @@
+/**
+ * dsh-RetainPDF — Client half.
+ *
+ * A compact "RetainPDF" launcher in the session header opens a frame-wide
+ * translation workspace: drop a PDF, choose a target language and one of the
+ * models already configured in DSH, follow live progress, then compare the
+ * source and translated pages side by side and download the results.
+ */
+window.__ModuleLoader__.load({
+  id: 'dsh-retainpdf',
+  factory(require) {
+    const React = require('react');
+    const h = React.createElement;
+    const { useState, useEffect, useRef, useCallback, useReducer, useMemo } = React;
+
+    const NS = 'retainpdf';
+    const API = '/plugins/dsh-retainpdf';
+    const LAUNCHER_SLOT = 'conversation.session.header.utilities';
+    const OVERLAY_SLOT = 'shell.overlay';
+
+    // --------------------------------------------------------------- locale --
+    const dictionaries = {
+      zh: {
+        'brand.tag': '文档翻译 · 保留版式',
+        'launcher.title': '用 RetainPDF 翻译 PDF，保留原始版面',
+        'launcher.aria': '打开 RetainPDF 文档翻译',
+        'status.ocrReady': 'PP-OCRv6 本地 OCR 就绪',
+        'status.ocrMissing': 'OCR 模型未就绪',
+        'status.modelsReady': '{count} 个可用模型',
+        'status.connecting': '正在读取 DSH 配置…',
+        'hero.eyebrow': 'RETAIN THE PAGE · TRANSLATE THE MEANING',
+        'hero.title': '保留版式，读懂每一页',
+        'hero.subtitle': '把论文、报告和扫描件译成你的语言。尽量保留图表、公式、引用和页面结构，只把文字换成译文。',
+        'hero.featLayout': '原版式写回',
+        'hero.featOcr': '扫描件 OCR',
+        'hero.featModel': '复用 DSH 模型',
+        'setup.dropTitle': '拖入 PDF，或点击选择文件',
+        'setup.dropHint': '也可以把文件拖到这张卡片上',
+        'setup.dropLimit': 'PDF · 最大 120 MB · 每个任务最多 60 页',
+        'setup.selected': '已选择文档',
+        'setup.replace': '更换',
+        'setup.remove': '移除',
+        'label.language': '目标语言',
+        'target.auto': '自动检测',
+        'label.pages': '翻译页码',
+        'label.mode': '文字识别方式',
+        'label.model': '翻译模型',
+        'label.glossary': '术语表与高级设置',
+        'pages.placeholder': '如 1-3、2,5,8 或 all',
+        'pages.hint': '默认翻译前 3 页（不足 3 页时翻译全部）；也可填 2,5,8 或 all。',
+        'mode.auto': '自动',
+        'mode.autoHint': '有文本层直接读取；扫描页自动 OCR',
+        'mode.force': '强制 OCR',
+        'mode.forceHint': '忽略文本层，将每页渲染后识别（更慢）',
+        'mode.off': '仅文本层',
+        'mode.offHint': '不运行 OCR；适合纯电子版 PDF',
+        'glossary.placeholder': '每行一条，如：\nbiodiversity=生物多样性\nclimate change=气候变化',
+        'glossary.hint': '术语表会随每次翻译请求发送给模型，用于统一专业词汇。',
+        'model.autoNote': '默认选中当前会话使用的模型，可在下拉框中切换为 DSH 里已配置的其他模型。',
+        'model.none': 'DSH 中没有发现可用模型。请先在设置中配置模型，再回到这里。',
+        'model.loadFailed': '读取模型列表失败：{msg}',
+        'model.refresh': '刷新模型',
+        'model.current': '当前会话模型',
+        'model.unlisted': '当前',
+        'btn.start': '开始翻译',
+        'btn.starting': '正在上传 PDF…',
+        'btn.cancel': '取消任务',
+        'btn.cancelling': '正在取消…',
+        'btn.newTask': '新建任务',
+        'btn.retry': '修改设置后重试',
+        'btn.close': '关闭',
+        'btn.downloadPdf': '下载译文 PDF',
+        'btn.downloadMd': '双语 Markdown',
+        'btn.back': '返回设置',
+        'hint.local': '本地 OCR 与回写排版 · 仅文本块发送给 DSH 已配置的模型 · 无需额外 API Key',
+        'err.nofile': '请先选择一个 PDF 文件。',
+        'err.nopages': '请填写要翻译的页码。',
+        'err.pdfOnly': '这里只支持 .pdf 文件。',
+        'err.tooLarge': '文件超过 120 MB，请压缩或拆分后再试。',
+        'err.nomodel': '没有可用模型，请先在 DSH 设置中配置模型。',
+        'err.upload': '上传或创建任务失败：{msg}',
+        'err.poll': '读取任务进度失败：{msg}',
+        'err.cancel': '取消任务失败：{msg}',
+        'err.expired': '任务已过期或不存在，请重新开始。',
+        'steps.extract': '解析版面',
+        'steps.translate': '模型翻译',
+        'steps.render': '写回 PDF',
+        'steps.extractDetail': '识别文本层、扫描页与段落结构',
+        'steps.translateDetail': '只发送文本块，保留公式与引用',
+        'steps.renderDetail': '嵌入中文字体，尽量把译文描回原位置',
+        'progress.title': '正在翻译文档',
+        'progress.extracting': '正在读懂页面布局…',
+        'progress.translating': '正在逐段翻译…',
+        'progress.rendering': '正在生成译文 PDF…',
+        'progress.queued': '任务排队中…',
+        'progress.done': '完成',
+        'progress.cancelled': '已取消',
+        'progress.page': '当前第 {page} 页',
+        'progress.pages': '已选 {count} 页',
+        'progress.blocks': '文本块 {done} / {total}',
+        'progress.model': '模型',
+        'progress.target': '译为',
+        'progress.closeHint': '可以关闭窗口，任务会在后台继续；再次打开可查看结果。',
+        'error.title': '这次没有翻译完成',
+        'cancel.title': '任务已取消',
+        'cancel.message': '没有生成译文文件。你可以调整设置后重新开始。',
+        'result.title': '译文已生成',
+        'result.subtitle': '页面尺寸、图片与图表尽量保持原样；译文由 DSH 已配置的模型生成，请对照原文核对。',
+        'result.pagesStat': '{pages} 页',
+        'result.blocksStat': '已翻译 {blocks} 块',
+        'result.timeStat': '耗时 {time}',
+        'result.ocrBadge': 'OCR',
+        'result.ocrPages': '其中 {pages} 页使用了本地 OCR',
+        'result.warnings': '{count} 条提醒',
+        'result.warningHint': '部分内容可能未被模型正确翻译、页面没有检测到文本，或译文过长被截断；未翻译的块保留原文。请对照原文核对。',
+        'result.viewerSource': '原文',
+        'result.viewerTarget': '译文',
+        'result.view.side': '并排对照',
+        'result.view.target': '仅看译文',
+        'result.view.source': '仅看原文',
+        'result.pageLabel': '第 {page} 页',
+        'result.inspector': '逐段对照',
+        'result.inspectorCount': '{count} 个文本块',
+        'result.headingTag': '标题',
+        'result.noBlocks': '本页没有可对照的文本块。',
+        'result.sourceLabel': '原文',
+        'result.targetLabel': '译文',
+        'result.sourcePreviewAlt': '第 {page} 页原文预览',
+        'result.targetPreviewAlt': '第 {page} 页译文预览',
+        'result.footer': '对照预览由本机实时渲染。下载的译文 PDF 可继续搜索、复制和打印。',
+        'a11y.close': '关闭 RetainPDF 工作台',
+        'a11y.fileInput': '选择要翻译的 PDF',
+        'a11y.refresh': '刷新模型列表',
+        'a11y.openFile': '打开 PDF 文件选择器',
+        'a11y.drop': '拖放 PDF 到此处上传',
+        'a11y.page': '查看第 {page} 页',
+        'a11y.progress': '翻译进度',
+        'mode.forceOcrBadge': '强制 OCR',
+        'mode.offBadge': '仅文本层',
+        'result.targetGeneric': '目标语言',
+        'status.healthFailed': 'OCR 状态读取失败',
+        'status.modelsFailed': '模型列表读取失败',
+      },
+      en: {
+        'brand.tag': 'Document translation, layout retained',
+        'launcher.title': 'Translate a PDF with RetainPDF while keeping its layout',
+        'launcher.aria': 'Open RetainPDF document translation',
+        'status.ocrReady': 'Local PP-OCRv6 OCR ready',
+        'status.ocrMissing': 'OCR model not ready',
+        'status.modelsReady': '{count} models available',
+        'status.connecting': 'Reading DSH configuration…',
+        'hero.eyebrow': 'RETAIN THE PAGE · TRANSLATE THE MEANING',
+        'hero.title': 'Keep the page. Read it in your language.',
+        'hero.subtitle': 'Translate papers, reports and scans into your language. Figures, formulas, citations and page geometry are preserved as far as possible while the text becomes the translation.',
+        'hero.featLayout': 'In-place layout',
+        'hero.featOcr': 'Scan OCR',
+        'hero.featModel': 'DSH-configured models',
+        'setup.dropTitle': 'Drop a PDF here, or click to choose one',
+        'setup.dropHint': 'You can also drag the file onto this card',
+        'setup.dropLimit': 'PDF · up to 120 MB · up to 60 pages per job',
+        'setup.selected': 'Selected document',
+        'setup.replace': 'Replace',
+        'setup.remove': 'Remove',
+        'label.language': 'Target language',
+        'target.auto': 'Auto-detect',
+        'label.pages': 'Pages to translate',
+        'label.mode': 'Text recognition',
+        'label.model': 'Translation model',
+        'label.glossary': 'Glossary & advanced options',
+        'pages.placeholder': 'e.g. 1-3, 2,5,8 or all',
+        'pages.hint': 'The first 3 pages are translated by default (or all pages if the PDF is shorter). Use a range or "all".',
+        'mode.auto': 'Auto',
+        'mode.autoHint': 'Read the text layer; run OCR only on scanned pages',
+        'mode.force': 'Force OCR',
+        'mode.forceHint': 'Ignore the text layer and OCR every page (slower)',
+        'mode.off': 'Text layer only',
+        'mode.offHint': 'No OCR; suitable for born-digital PDFs',
+        'glossary.placeholder': 'One pair per line, e.g.\nbiodiversity=生物多样性\nclimate change=气候变化',
+        'glossary.hint': 'The glossary is sent with each translation request to keep technical terms consistent.',
+        'model.autoNote': 'The model used by the current session is preselected. Choose any other model configured in DSH from the list.',
+        'model.none': 'No models were found in DSH. Configure a model in Settings first, then return here.',
+        'model.loadFailed': 'Could not load the model list: {msg}',
+        'model.refresh': 'Refresh models',
+        'model.current': 'Current session model',
+        'model.unlisted': 'current',
+        'btn.start': 'Translate PDF',
+        'btn.starting': 'Uploading PDF…',
+        'btn.cancel': 'Cancel job',
+        'btn.cancelling': 'Cancelling…',
+        'btn.newTask': 'New translation',
+        'btn.retry': 'Adjust settings and retry',
+        'btn.close': 'Close',
+        'btn.downloadPdf': 'Download translated PDF',
+        'btn.downloadMd': 'Bilingual Markdown',
+        'btn.back': 'Back to settings',
+        'hint.local': 'Local OCR and layout rendering · only text blocks go to the model configured in DSH · no extra API key',
+        'err.nofile': 'Choose a PDF file first.',
+        'err.nopages': 'Enter the pages you want to translate.',
+        'err.pdfOnly': 'Only .pdf files are supported here.',
+        'err.tooLarge': 'This file is larger than 120 MB. Compress or split it first.',
+        'err.nomodel': 'No model is available. Configure one in DSH Settings first.',
+        'err.upload': 'Could not create the job: {msg}',
+        'err.poll': 'Could not read job progress: {msg}',
+        'err.cancel': 'Could not cancel the job: {msg}',
+        'err.expired': 'The job has expired or no longer exists. Start again.',
+        'steps.extract': 'Read layout',
+        'steps.translate': 'Translate blocks',
+        'steps.render': 'Rebuild PDF',
+        'steps.extractDetail': 'Text layers, scanned pages and paragraph structure',
+        'steps.translateDetail': 'Only text blocks are sent; formulas and citations are protected',
+        'steps.renderDetail': 'Embed the font and draw translations back into their original boxes',
+        'progress.title': 'Translating your document',
+        'progress.extracting': 'Reading the page layout…',
+        'progress.translating': 'Translating paragraph by paragraph…',
+        'progress.rendering': 'Building the translated PDF…',
+        'progress.queued': 'Queued…',
+        'progress.done': 'Done',
+        'progress.cancelled': 'Cancelled',
+        'progress.page': 'Page {page} in progress',
+        'progress.pages': '{count} pages selected',
+        'progress.blocks': 'Blocks {done} / {total}',
+        'progress.model': 'Model',
+        'progress.target': 'Into',
+        'progress.closeHint': 'You may close this window; the job continues in the background. Reopen to see the result.',
+        'error.title': 'The translation did not finish',
+        'cancel.title': 'Job cancelled',
+        'cancel.message': 'No translated file was produced. Adjust the settings and start again.',
+        'result.title': 'Your translated PDF is ready',
+        'result.subtitle': 'Page geometry, images and figures are preserved as far as possible; the translation comes from the model configured in DSH. Check it against the original.',
+        'result.pagesStat': '{pages} pages',
+        'result.blocksStat': '{blocks} blocks translated',
+        'result.timeStat': '{time} elapsed',
+        'result.ocrBadge': 'OCR',
+        'result.ocrPages': 'Local OCR was used on {pages} of them',
+        'result.warnings': '{count} notices',
+        'result.warningHint': 'Some content may not have been translated correctly, a page may have had no detected text, or a long translation may have been shortened. Untranslated blocks keep their source text. Compare them with the original.',
+        'result.viewerSource': 'Original',
+        'result.viewerTarget': 'Translation',
+        'result.view.side': 'Side by side',
+        'result.view.target': 'Translation only',
+        'result.view.source': 'Original only',
+        'result.pageLabel': 'Page {page}',
+        'result.inspector': 'Paragraph pairs',
+        'result.inspectorCount': '{count} text blocks',
+        'result.headingTag': 'Heading',
+        'result.noBlocks': 'There are no text blocks to compare on this page.',
+        'result.sourceLabel': 'Source',
+        'result.targetLabel': 'Translation',
+        'result.sourcePreviewAlt': 'Original preview of page {page}',
+        'result.targetPreviewAlt': 'Translated preview of page {page}',
+        'result.footer': 'The comparison is rendered live on this machine. The downloaded translated PDF remains searchable, copyable and printable.',
+        'a11y.close': 'Close the RetainPDF workspace',
+        'a11y.fileInput': 'Choose a PDF to translate',
+        'a11y.refresh': 'Refresh the model list',
+        'a11y.openFile': 'Open the PDF file picker',
+        'a11y.drop': 'Drop a PDF here to upload',
+        'a11y.page': 'View page {page}',
+        'a11y.progress': 'Translation progress',
+        'mode.forceOcrBadge': 'Force OCR',
+        'mode.offBadge': 'Text layer only',
+        'result.targetGeneric': 'Target language',
+        'status.healthFailed': 'Could not read OCR status',
+        'status.modelsFailed': 'Could not load models',
+      },
+    };
+
+    function interpolate(template, params) {
+      return String(template ?? '').replace(/\{(\w+)\}/g, (m, name) => (params && Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : m));
+    }
+    function makeT(t) {
+      return (key, params) => {
+        if (typeof t === 'function') {
+          try {
+            const value = t(key, params || {});
+            if (typeof value === 'string' && value !== key) return value;
+          } catch {}
+        }
+        return interpolate(dictionaries.zh[key] || dictionaries.en[key] || key, params || {});
+      };
+    }
+
+    // ---------------------------------------------------------------- store --
+    const initialOptions = { target: 'auto', pages: '1-3', mode: 'auto', provider: '', model: '', glossary: '' };
+    function freshState(sessionId = null) {
+      return {
+        open: false, sessionId, phase: 'setup', jobId: null, job: null, result: null, error: null, file: null,
+        options: { ...initialOptions }, selectedPage: null, viewMode: 'side',
+        uploading: false, uploadError: null, cancelError: null, cancelling: false,
+      };
+    }
+    let uploadController = null;
+    const store = {
+      state: freshState(),
+      sessionStates: new Map(),
+      listeners: new Set(),
+      set(patch) {
+        this.state = { ...this.state, ...patch };
+        for (const fn of [...this.listeners]) fn();
+      },
+      openFor(sessionId) {
+        const sid = sessionId || this.state.sessionId;
+        if (sid && sid !== this.state.sessionId) {
+          if (uploadController) { uploadController.abort(); uploadController = null; }
+          if (this.state.sessionId) {
+            this.sessionStates.set(this.state.sessionId, { ...this.state, open: false, uploading: false, uploadError: null, cancelError: null, cancelling: false });
+          }
+          const saved = this.sessionStates.get(sid);
+          this.state = saved ? { ...saved, open: true, sessionId: sid } : { ...freshState(sid), open: true };
+          for (const fn of [...this.listeners]) fn();
+          return;
+        }
+        if (sid) this.state = { ...this.state, sessionId: sid };
+        this.set({ open: true });
+      },
+      subscribe(fn) {
+        this.listeners.add(fn);
+        return () => this.listeners.delete(fn);
+      },
+    };
+    function useStore() {
+      const [, force] = useReducer((x) => x + 1, 0);
+      useEffect(() => store.subscribe(force), []);
+      return store.state;
+    }
+    function setOption(key, value) {
+      store.set({ options: { ...store.state.options, [key]: value } });
+    }
+
+    // --------------------------------------------------------------- helpers --
+    async function readJson(response) {
+      const text = await response.text();
+      try { return JSON.parse(text); } catch { return { ok: false, message: text || response.statusText }; }
+    }
+    async function apiGet(path) {
+      const response = await fetch(API + path, { credentials: 'same-origin', headers: { accept: 'application/json' } });
+      const data = await readJson(response);
+      if (!response.ok || data.ok === false) throw new Error(data.message || data.error || `HTTP ${response.status}`);
+      return data;
+    }
+    async function apiPost(path) {
+      const response = await fetch(API + path, { method: 'POST', credentials: 'same-origin', headers: { accept: 'application/json' } });
+      const data = await readJson(response);
+      if (!response.ok || data.ok === false) throw new Error(data.message || data.error || `HTTP ${response.status}`);
+      return data;
+    }
+    function formatBytes(bytes) {
+      if (!Number.isFinite(bytes)) return '';
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+    }
+    function formatDuration(ms) {
+      if (!Number.isFinite(ms) || ms < 0) return '—';
+      const sec = Math.round(ms / 1000);
+      if (sec < 60) return `${Math.max(1, sec)}s`;
+      return `${Math.floor(sec / 60)}m ${sec % 60}s`;
+    }
+    function isTerminal(status) { return status === 'done' || status === 'error' || status === 'cancelled'; }
+
+    // ----------------------------------------------------------------- icons --
+    function LogoMark({ size = 26 }) {
+      const uid = `rp${React.useId().replace(/:/g, '')}`;
+      return h('svg', { width: size, height: size, viewBox: '0 0 64 64', 'aria-hidden': true, className: 'rp-logo' },
+        h('defs', null,
+          h('linearGradient', { id: `${uid}bg`, x1: 0, y1: 0, x2: 1, y2: 1 }, h('stop', { offset: '0', stopColor: '#1b7a8c' }), h('stop', { offset: '1', stopColor: '#0b3040' })),
+          h('linearGradient', { id: `${uid}badge`, x1: 0, y1: 0, x2: 1, y2: 1 }, h('stop', { offset: '0', stopColor: '#ff9a72' }), h('stop', { offset: '1', stopColor: '#e9563f' })),
+        ),
+        h('rect', { x: 2, y: 2, width: 60, height: 60, rx: 16, fill: `url(#${uid}bg)` }),
+        h('circle', { cx: 53, cy: 11, r: 15, fill: '#fff', opacity: 0.07 }),
+        h('path', { d: 'M17 12h22l9 9v27a3 3 0 0 1-3 3H17a3 3 0 0 1-3-3V15a3 3 0 0 1 3-3z', fill: '#fffdf7' }),
+        h('path', { d: 'M39 12l9 9h-6a3 3 0 0 1-3-3v-6z', fill: '#e6d8be' }),
+        h('rect', { x: 19, y: 25, width: 19, height: 3.2, rx: 1.6, fill: '#1c5a6a', opacity: 0.8 }),
+        h('rect', { x: 19, y: 31.5, width: 25, height: 2.4, rx: 1.2, fill: '#718589', opacity: 0.62 }),
+        h('rect', { x: 19, y: 36, width: 21, height: 2.4, rx: 1.2, fill: '#718589', opacity: 0.48 }),
+        h('rect', { x: 18, y: 42, width: 36, height: 15, rx: 6, fill: `url(#${uid}badge)`, stroke: '#fff7ee', strokeWidth: 1.8 }),
+        h('text', { x: 36, y: 53, textAnchor: 'middle', fontFamily: "'Microsoft YaHei','Noto Sans SC','PingFang SC',sans-serif", fontSize: 11.5, fontWeight: 700, fill: '#fffaf3' }, '译'),
+      );
+    }
+    function Icon({ name, size = 16, strokeWidth = 1.8 }) {
+      const common = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true };
+      if (name === 'upload') return h('svg', common, h('path', { d: 'M12 16V4' }), h('path', { d: 'm7 9 5-5 5 5' }), h('path', { d: 'M4 16.5v2A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-2' }));
+      if (name === 'file') return h('svg', common, h('path', { d: 'M6 2.8h8l4 4V20a1.2 1.2 0 0 1-1.2 1.2H6A1.2 1.2 0 0 1 4.8 20V4A1.2 1.2 0 0 1 6 2.8z' }), h('path', { d: 'M14 2.8v4h4' }), h('path', { d: 'M8 12h8M8 15.5h8M8 19h5' }));
+      if (name === 'sparkles') return h('svg', common, h('path', { d: 'm12 3 1.7 4.6L18 9.3l-4.3 1.7L12 15.5l-1.7-4.5L6 9.3l4.3-1.7L12 3Z' }), h('path', { d: 'm19 14 .8 2.2L22 17l-2.2.8L19 20l-.8-2.2L16 17l2.2-.8L19 14Z' }), h('path', { d: 'm5 15 .7 1.8L7.5 17.5l-1.8.7L5 20l-.7-1.8-1.8-.7 1.8-.7L5 15Z' }));
+      if (name === 'close') return h('svg', common, h('path', { d: 'M6 6l12 12M18 6 6 18' }));
+      if (name === 'download') return h('svg', common, h('path', { d: 'M12 4v11' }), h('path', { d: 'm7.5 10.5 4.5 4.5 4.5-4.5' }), h('path', { d: 'M4 19.5h16' }));
+      if (name === 'refresh') return h('svg', common, h('path', { d: 'M20 11a8 8 0 0 0-14.3-4.9L4 8' }), h('path', { d: 'M4 4v4h4' }), h('path', { d: 'M4 13a8 8 0 0 0 14.3 4.9L20 16' }), h('path', { d: 'M20 20v-4h-4' }));
+      if (name === 'check') return h('svg', common, h('path', { d: 'm5 12.5 4.2 4.2L19 7' }));
+      if (name === 'alert') return h('svg', common, h('path', { d: 'M12 3.5 22 20H2L12 3.5Z' }), h('path', { d: 'M12 9.5v5M12 17.4v.1' }));
+      if (name === 'lock') return h('svg', common, h('rect', { x: 4.5, y: 10, width: 15, height: 10.5, rx: 2 }), h('path', { d: 'M8 10V7a4 4 0 0 1 8 0v3' }));
+      if (name === 'arrow') return h('svg', common, h('path', { d: 'M5 12h14' }), h('path', { d: 'm13 6 6 6-6 6' }));
+      if (name === 'stop') return h('svg', common, h('rect', { x: 6, y: 6, width: 12, height: 12, rx: 2 }));
+      if (name === 'layers') return h('svg', common, h('path', { d: 'm12 3 9 5-9 5-9-5 9-5Z' }), h('path', { d: 'm3 12 9 5 9-5' }), h('path', { d: 'm3 16 9 5 9-5' }));
+      if (name === 'scan') return h('svg', common, h('path', { d: 'M4 8V5.2A1.2 1.2 0 0 1 5.2 4H8M16 4h2.8A1.2 1.2 0 0 1 20 5.2V8M20 16v2.8a1.2 1.2 0 0 1-1.2 1.2H16M8 20H5.2A1.2 1.2 0 0 1 4 18.8V16' }), h('path', { d: 'M7 12h10' }));
+      if (name === 'type') return h('svg', common, h('path', { d: 'M5 6h14M12 6v13M8.5 19h7' }));
+      if (name === 'chevron') return h('svg', common, h('path', { d: 'm6 9 6 6 6-6' }));
+      if (name === 'text') return h('svg', common, h('path', { d: 'M5 5h14M5 10h14M5 15h9M5 20h11' }));
+      if (name === 'shield') return h('svg', common, h('path', { d: 'M12 3 4.5 6v5.5c0 4.7 3.2 7.9 7.5 9.5 4.3-1.6 7.5-4.8 7.5-9.5V6L12 3Z' }), h('path', { d: 'm8.6 12 2.4 2.4 4.4-4.5' }));
+      return h('svg', common, h('circle', { cx: 12, cy: 12, r: 8 }));
+    }
+
+    // --------------------------------------------------------------- launcher --
+    function Launcher(props) {
+      const state = useStore();
+      const t = makeT(props.t);
+      const open = () => {
+        store.openFor(props.sessionId || store.state.sessionId);
+      };
+      return h('button', {
+        type: 'button', className: 'rp-launcher', onClick: open, title: t('launcher.title'), 'aria-label': t('launcher.aria'), 'aria-haspopup': 'dialog', 'aria-expanded': state.open ? 'true' : 'false',
+      },
+        h(LogoMark, { size: 18 }),
+        h('span', { className: 'rp-launcher-label' }, 'RetainPDF'),
+        state.phase === 'running' && state.jobId ? h('span', { className: 'rp-launcher-live', 'aria-hidden': true }) : null,
+      );
+    }
+
+    // ---------------------------------------------------------------- setup --
+    function SetupView({ t, state, models, health, healthError, infoError, loadingInfo, onReloadModels }) {
+      const inputRef = useRef(null);
+      const [dragging, setDragging] = useState(false);
+      const [glossaryOpen, setGlossaryOpen] = useState(Boolean(state.options.glossary));
+      const [localError, setLocalError] = useState(null);
+      const file = state.file;
+      const options = state.options;
+      const uploading = Boolean(state.uploading);
+      const modelsList = models?.models || [];
+      const providers = [];
+      for (const model of modelsList) {
+        let group = providers.find((p) => p.id === model.provider);
+        if (!group) { group = { id: model.provider, name: model.providerName || model.provider, models: [] }; providers.push(group); }
+        group.models.push(model);
+      }
+      const selectedValue = options.provider && options.model ? `${options.provider}\u0000${options.model}` : '';
+      const selectModel = (value) => {
+        const [provider, ...rest] = value.split('\u0000');
+        store.set({ options: { ...options, provider, model: rest.join('\u0000') } });
+      };
+      const chooseFile = (next) => {
+        setLocalError(null);
+        if (!next) return;
+        if (!/\.pdf$/i.test(next.name) && next.type !== 'application/pdf') { setLocalError(t('err.pdfOnly')); return; }
+        if (next.size > 120 * 1024 * 1024) { setLocalError(t('err.tooLarge')); return; }
+        store.set({ file: next, phase: 'setup', error: null, uploadError: null });
+      };
+      const onDrop = (event) => {
+        event.preventDefault();
+        setDragging(false);
+        const next = event.dataTransfer?.files?.[0];
+        if (next) chooseFile(next);
+      };
+      const start = async () => {
+        setLocalError(null);
+        if (store.state.uploading) return;
+        if (!file) { setLocalError(t('err.nofile')); return; }
+        const modelValid = modelsList.some((m) => m.provider === options.provider && m.id === options.model);
+        if (!modelValid) { setLocalError(t('err.nomodel')); return; }
+        if (!options.pages.trim()) { setLocalError(t('err.nopages')); return; }
+        const controller = new AbortController();
+        uploadController = controller;
+        store.set({ uploading: true, uploadError: null });
+        try {
+          const metadata = new TextEncoder().encode(JSON.stringify({
+            filename: file.name, target: options.target, targetLanguage: options.target, pages: options.pages.trim(), mode: options.mode,
+            provider: options.provider, model: options.model, glossary: options.glossary || '',
+            sessionId: state.sessionId || '',
+          }));
+          const prefix = new Uint8Array(4);
+          new DataView(prefix.buffer).setUint32(0, metadata.length, false);
+          const body = new Blob([prefix, metadata, file], { type: 'application/vnd.dsh-retainpdf.job+pdf' });
+          const response = await fetch(`${API}/jobs`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': body.type }, body, signal: controller.signal });
+          const data = await readJson(response);
+          if (!response.ok || !data.job) throw new Error(data.message || data.error || `HTTP ${response.status}`);
+          if (data.job.status === 'error') {
+            store.set({ phase: 'error', jobId: data.job.id, job: data.job, result: null, error: data.job.error || 'error', uploading: false });
+          } else {
+            store.set({ phase: 'running', jobId: data.job.id, job: data.job, result: null, error: null, uploading: false, uploadError: null });
+          }
+        } catch (error) {
+          if (error?.name !== 'AbortError') store.set({ uploadError: t('err.upload', { msg: error.message || String(error) }) });
+        } finally {
+          if (uploadController === controller) uploadController = null;
+          if (store.state.uploading) store.set({ uploading: false });
+        }
+      };
+      const ocrReady = health?.ocr?.detReady && health?.ocr?.recReady;
+      const modelsReady = modelsList.length > 0;
+      return h('div', { className: 'rp-setup-scroll' },
+        h('div', { className: 'rp-hero' },
+          h('div', { className: 'rp-hero-copy' },
+            h('div', { className: 'rp-eyebrow' }, t('hero.eyebrow')),
+            h('h2', { className: 'rp-hero-title' }, t('hero.title')),
+            h('p', { className: 'rp-hero-sub' }, t('hero.subtitle')),
+            h('div', { className: 'rp-feature-row' },
+              h('span', { className: 'rp-feature' }, h(Icon, { name: 'layers', size: 14 }), t('hero.featLayout')),
+              h('span', { className: 'rp-feature' }, h(Icon, { name: 'scan', size: 14 }), t('hero.featOcr')),
+              h('span', { className: 'rp-feature' }, h(Icon, { name: 'sparkles', size: 14 }), t('hero.featModel')),
+            ),
+          ),
+          h('div', { className: 'rp-hero-art', 'aria-hidden': true },
+            h('div', { className: 'rp-art-card rp-art-back' }),
+            h('div', { className: 'rp-art-card rp-art-front' },
+              h('div', { className: 'rp-art-line rp-art-title' }),
+              h('div', { className: 'rp-art-line', style: { width: '82%' } }),
+              h('div', { className: 'rp-art-line', style: { width: '66%' } }),
+              h('div', { className: 'rp-art-line', style: { width: '76%' } }),
+              h('div', { className: 'rp-art-badge' }, h(LogoMark, { size: 32 })),
+            ),
+          ),
+        ),
+        h('div', { className: 'rp-setup-grid' },
+          h('div', { className: 'rp-setup-main' },
+            h('input', { ref: inputRef, type: 'file', accept: 'application/pdf,.pdf', className: 'rp-hidden-input', tabIndex: -1, 'aria-label': t('a11y.fileInput'), onChange: (e) => { chooseFile(e.target.files?.[0]); e.target.value = ''; } }),
+            file
+              ? h('div', { className: 'rp-file-card' },
+                  h('div', { className: 'rp-file-icon' }, h(Icon, { name: 'file', size: 26 })),
+                  h('div', { className: 'rp-file-meta' },
+                    h('div', { className: 'rp-file-kicker' }, t('setup.selected')),
+                    h('div', { className: 'rp-file-name', title: file.name }, file.name),
+                    h('div', { className: 'rp-file-sub' }, `${formatBytes(file.size)} · PDF`),
+                  ),
+                  h('div', { className: 'rp-file-actions' },
+                    h('button', { type: 'button', className: 'rp-btn rp-btn-ghost rp-btn-small', onClick: () => inputRef.current?.click() }, t('setup.replace')),
+                    h('button', { type: 'button', className: 'rp-btn rp-btn-ghost rp-btn-small rp-danger-text', onClick: () => store.set({ file: null, uploadError: null }) }, t('setup.remove')),
+                  ),
+                )
+              : h('button', {
+                  type: 'button', className: `rp-dropzone${dragging ? ' is-dragging' : ''}`, onClick: () => inputRef.current?.click(), onDragOver: (e) => { e.preventDefault(); setDragging(true); }, onDragLeave: () => setDragging(false), onDrop,
+                  'aria-label': t('a11y.openFile'),
+                },
+                  h('span', { className: 'rp-drop-icon' }, h(Icon, { name: 'upload', size: 26, strokeWidth: 1.6 })),
+                  h('span', { className: 'rp-drop-title' }, t('setup.dropTitle')),
+                  h('span', { className: 'rp-drop-hint' }, t('setup.dropHint')),
+                  h('span', { className: 'rp-drop-limit' }, t('setup.dropLimit')),
+                ),
+            (localError || state.uploadError) ? h('div', { className: 'rp-inline-error', role: 'alert' }, h(Icon, { name: 'alert', size: 15 }), h('span', null, localError || state.uploadError)) : null,
+          ),
+          h('div', { className: 'rp-setup-panel' },
+            h('div', { className: 'rp-field-row' },
+              h('label', { className: 'rp-field' },
+                h('span', { className: 'rp-label' }, t('label.language')),
+                h('span', { className: 'rp-select-wrap' },
+                  h('select', { className: 'rp-input rp-select', value: options.target, onChange: (e) => setOption('target', e.target.value) },
+                    (models?.targets || [{ id: 'auto', name: '自动' }, { id: 'zh-CN', name: '简体中文' }, { id: 'zh-TW', name: '繁體中文' }, { id: 'en', name: 'English' }]).map((item) => h('option', { key: item.id, value: item.id }, item.id === 'auto' ? t('target.auto') : item.name)),
+                  ),
+                  h(Icon, { name: 'chevron', size: 14 }),
+                ),
+              ),
+              h('label', { className: 'rp-field' },
+                h('span', { className: 'rp-label' }, t('label.pages')),
+                h('input', { className: 'rp-input', type: 'text', value: options.pages, placeholder: t('pages.placeholder'), onChange: (e) => setOption('pages', e.target.value), spellCheck: false }),
+              ),
+            ),
+            h('div', { className: 'rp-field' },
+              h('span', { className: 'rp-label' }, t('label.mode')),
+              h('div', { className: 'rp-segment', role: 'radiogroup', 'aria-label': t('label.mode') },
+                [['auto', 'mode.auto', 'mode.autoHint'], ['force', 'mode.force', 'mode.forceHint'], ['off', 'mode.off', 'mode.offHint']].map(([value, labelKey, hintKey]) => h('button', {
+                  key: value, type: 'button', role: 'radio', 'aria-checked': options.mode === value ? 'true' : 'false',
+                  className: `rp-segment-btn${options.mode === value ? ' is-active' : ''}`, onClick: () => setOption('mode', value),
+                }, t(labelKey))),
+              ),
+              h('div', { className: 'rp-field-hint' }, t(options.mode === 'auto' ? 'mode.autoHint' : options.mode === 'force' ? 'mode.forceHint' : 'mode.offHint')),
+            ),
+            h('div', { className: 'rp-field' },
+              h('div', { className: 'rp-label-row' },
+                h('span', { className: 'rp-label' }, t('label.model')),
+                h('button', { type: 'button', className: 'rp-icon-text-btn', onClick: onReloadModels, title: t('model.refresh'), 'aria-label': t('a11y.refresh'), disabled: loadingInfo }, h(Icon, { name: 'refresh', size: 13 }), t('model.refresh')),
+              ),
+              modelsReady
+                ? h('span', { className: 'rp-select-wrap' },
+                    h('select', { className: 'rp-input rp-select rp-model-select', 'aria-label': t('label.model'), value: selectedValue, onChange: (e) => selectModel(e.target.value), disabled: loadingInfo },
+                      selectedValue ? null : h('option', { value: '' }, loadingInfo ? t('status.connecting') : t('label.model')),
+                      providers.map((group) => h('optgroup', { key: group.id, label: group.name },
+                        group.models.map((model) => h('option', { key: `${model.provider}/${model.id}`, value: `${model.provider}\u0000${model.id}` }, model.name && model.name !== model.id ? `${model.name} · ${model.id}${model.unlisted ? ` (${t('model.unlisted')})` : ''}` : `${model.id}${model.unlisted ? ` (${t('model.unlisted')})` : ''}`)),
+                      )),
+                    ),
+                    h(Icon, { name: 'chevron', size: 14 }),
+                  )
+                : h('div', { className: 'rp-models-empty' }, loadingInfo ? t('status.connecting') : infoError ? t('model.loadFailed', { msg: infoError }) : t('model.none')),
+              infoError ? h('div', { className: 'rp-field-hint rp-field-error', role: 'alert' }, t('model.loadFailed', { msg: infoError })) : null,
+              modelsReady ? h('div', { className: 'rp-field-hint' }, t('model.autoNote')) : null,
+            ),
+            h('div', { className: 'rp-glossary' },
+              h('button', { type: 'button', className: 'rp-glossary-toggle', onClick: () => setGlossaryOpen(!glossaryOpen), 'aria-expanded': glossaryOpen ? 'true' : 'false' },
+                h(Icon, { name: 'text', size: 14 }), h('span', null, t('label.glossary')), h('span', { className: `rp-chevron${glossaryOpen ? ' is-open' : ''}` }, h(Icon, { name: 'chevron', size: 14 })),
+              ),
+              glossaryOpen ? h('div', { className: 'rp-glossary-body' },
+                h('textarea', { className: 'rp-input rp-textarea', rows: 4, maxLength: 8000, 'aria-label': t('label.glossary'), value: options.glossary, placeholder: t('glossary.placeholder'), onChange: (e) => setOption('glossary', e.target.value), spellCheck: false }),
+                h('div', { className: 'rp-field-hint' }, t('glossary.hint')),
+              ) : null,
+            ),
+            h('button', { type: 'button', className: 'rp-btn rp-btn-primary rp-start-btn', onClick: start, disabled: uploading || !modelsReady || !selectedValue || !file },
+              uploading ? h('span', { className: 'rp-spinner rp-spinner-light' }) : h(Icon, { name: 'sparkles', size: 17 }),
+              h('span', null, uploading ? t('btn.starting') : t('btn.start')),
+              uploading ? null : h(Icon, { name: 'arrow', size: 16 }),
+            ),
+            h('div', { className: 'rp-privacy-line' },
+              h('span', { className: `rp-health-dot${ocrReady ? ' is-ok' : ' is-warn'}` }),
+              h('span', null, health ? (ocrReady ? t('status.ocrReady') : t('status.ocrMissing')) : healthError ? t('status.healthFailed') : t('status.connecting')),
+              h('span', { className: 'rp-sep' }, '·'),
+              h('span', null, modelsReady ? t('status.modelsReady', { count: modelsList.length }) : loadingInfo ? t('status.connecting') : infoError ? t('model.loadFailed', { msg: infoError }) : t('model.none')),
+            ),
+          ),
+        ),
+        h('div', { className: 'rp-setup-foot' }, h(Icon, { name: 'shield', size: 14 }), h('span', null, t('hint.local'))),
+      );
+    }
+
+    // -------------------------------------------------------------- progress --
+    function RunningView({ t, state }) {
+      const job = state.job || {};
+      const progress = job.progress || {};
+      const stage = progress.stage || 'extracting';
+      const overall = Math.max(0, Math.min(100, progress.overall || 0));
+      const steps = [
+        { id: 'extracting', label: t('steps.extract'), detail: t('steps.extractDetail') },
+        { id: 'translating', label: t('steps.translate'), detail: t('steps.translateDetail') },
+        { id: 'rendering', label: t('steps.render'), detail: t('steps.renderDetail') },
+      ];
+      const stageRank = { queued: -1, extracting: 0, translating: 1, rendering: 2, done: 3 }[stage] ?? 0;
+      const heading = stage === 'translating' ? t('progress.translating') : stage === 'rendering' ? t('progress.rendering') : stage === 'queued' ? t('progress.queued') : stage === 'done' ? t('progress.done') : t('progress.extracting');
+      const selection = job.selection || {};
+      const cancel = async () => {
+        if (!state.jobId || state.cancelling) return;
+        store.set({ cancelling: true, cancelError: null });
+        try {
+          await apiPost(`/cancel?id=${encodeURIComponent(state.jobId)}`);
+        } catch (error) {
+          store.set({ cancelError: t('err.cancel', { msg: error.message || String(error) }) });
+        } finally {
+          store.set({ cancelling: false });
+        }
+      };
+      return h('div', { className: 'rp-running-view' },
+        h('div', { className: 'rp-running-card' },
+          h('div', { className: 'rp-running-top' },
+            h('div', { className: 'rp-running-doc' },
+              h('div', { className: 'rp-running-fileicon' }, h(Icon, { name: 'file', size: 24 })),
+              h('div', null,
+                h('div', { className: 'rp-running-title' }, t('progress.title')),
+                h('div', { className: 'rp-running-filename', title: job.filename }, job.filename || 'PDF'),
+              ),
+            ),
+            h('div', { className: 'rp-running-pct' }, overall, h('span', null, '%')),
+          ),
+          h('div', { className: 'rp-progress-wrap', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': overall, 'aria-label': t('a11y.progress') },
+            h('div', { className: 'rp-progress-track' }, h('div', { className: 'rp-progress-fill', style: { width: `${overall}%` } })),
+          ),
+          h('div', { className: 'rp-running-stage' }, heading),
+          progress.message ? h('div', { className: 'rp-running-message' }, progress.message) : null,
+          h('div', { className: 'rp-running-meta' },
+            progress.currentPage ? h('span', { className: 'rp-meta-pill' }, t('progress.page', { page: progress.currentPage })) : null,
+            progress.totalPages ? h('span', { className: 'rp-meta-pill' }, t('progress.pages', { count: progress.totalPages })) : null,
+            progress.totalBlocks ? h('span', { className: 'rp-meta-pill' }, t('progress.blocks', { done: progress.doneBlocks || 0, total: progress.totalBlocks })) : null,
+            selection.model ? h('span', { className: 'rp-meta-pill rp-meta-model', title: `${selection.provider}/${selection.model}` }, h(Icon, { name: 'sparkles', size: 12 }), `${selection.provider}/${selection.model}`) : null,
+          ),
+          h('div', { className: 'rp-steps' },
+            steps.map((step, index) => {
+              const done = stageRank > index;
+              const active = stageRank === index;
+              return h('div', { key: step.id, className: `rp-step${done ? ' is-done' : ''}${active ? ' is-active' : ''}` },
+                h('div', { className: 'rp-step-marker' }, done ? h(Icon, { name: 'check', size: 14, strokeWidth: 2.4 }) : active ? h('span', { className: 'rp-spinner' }) : String(index + 1)),
+                h('div', { className: 'rp-step-copy' }, h('div', { className: 'rp-step-label' }, step.label), h('div', { className: 'rp-step-detail' }, active && progress.totalBlocks && step.id === 'translating' ? t('progress.blocks', { done: progress.doneBlocks || 0, total: progress.totalBlocks }) : step.detail)),
+              );
+            }),
+          ),
+          state.cancelError ? h('div', { className: 'rp-inline-error', role: 'alert' }, h(Icon, { name: 'alert', size: 15 }), h('span', null, state.cancelError)) : null,
+          h('div', { className: 'rp-running-foot' },
+            h('span', { className: 'rp-running-hint' }, t('progress.closeHint')),
+            h('button', { type: 'button', className: 'rp-btn rp-btn-ghost rp-danger-text', onClick: cancel, disabled: state.cancelling }, h(Icon, { name: 'stop', size: 14 }), state.cancelling ? t('btn.cancelling') : t('btn.cancel')),
+          ),
+        ),
+      );
+    }
+
+    // ----------------------------------------------------------------- error --
+    function ErrorView({ t, state }) {
+      const cancelled = state.phase === 'cancelled';
+      return h('div', { className: 'rp-state-view' },
+        h('div', { className: `rp-state-card${cancelled ? ' is-cancel' : ''}` },
+          h('div', { className: 'rp-state-icon' }, h(Icon, { name: cancelled ? 'stop' : 'alert', size: 28 })),
+          h('h2', { className: 'rp-state-title' }, cancelled ? t('cancel.title') : t('error.title')),
+          h('p', { className: 'rp-state-message' }, cancelled ? t('cancel.message') : (state.error || t('error.title'))),
+          state.job?.filename ? h('div', { className: 'rp-state-file' }, h(Icon, { name: 'file', size: 14 }), h('span', null, state.job.filename)) : null,
+          h('div', { className: 'rp-state-actions' },
+            h('button', { type: 'button', className: 'rp-btn rp-btn-primary', onClick: () => store.set({ phase: 'setup', jobId: null, job: null, error: null, result: null }) }, h(Icon, { name: 'refresh', size: 15 }), t('btn.retry')),
+            h('button', { type: 'button', className: 'rp-btn rp-btn-ghost', onClick: () => store.set({ phase: 'setup', jobId: null, job: null, error: null, result: null, file: null }) }, t('btn.newTask')),
+          ),
+        ),
+      );
+    }
+
+    // ---------------------------------------------------------------- result --
+    function ResultView({ t, state }) {
+      const result = state.result;
+      const pages = result?.pages || [];
+      const [viewMode, setView] = [state.viewMode || 'side', (v) => store.set({ viewMode: v })];
+      const selectedPage = state.selectedPage && pages.some((p) => p.pageNumber === state.selectedPage) ? state.selectedPage : pages[0]?.pageNumber;
+      const page = pages.find((p) => p.pageNumber === selectedPage) || pages[0];
+      const stats = result?.stats || {};
+      const model = stats.model || result?.model || {};
+      const warnings = result?.warnings || [];
+      const showSource = viewMode !== 'target';
+      const showTarget = viewMode !== 'source';
+      const changePage = (n) => { store.set({ selectedPage: n }); };
+      if (!page) return h(ErrorView, { t, state: { ...state, phase: 'error', error: t('err.expired') } });
+      return h('div', { className: 'rp-result-view' },
+        h('div', { className: 'rp-result-head' },
+          h('div', { className: 'rp-result-heading' },
+            h('div', { className: 'rp-result-check' }, h(Icon, { name: 'check', size: 18, strokeWidth: 2.4 })),
+            h('div', null,
+              h('h2', { className: 'rp-result-title' }, t('result.title')),
+              h('p', { className: 'rp-result-sub' }, t('result.subtitle')),
+            ),
+          ),
+          h('div', { className: 'rp-result-actions' },
+            h('button', { type: 'button', className: 'rp-btn rp-btn-ghost rp-btn-small', onClick: () => store.set({ phase: 'setup', jobId: null, job: null, result: null, error: null }) }, t('btn.newTask')),
+            h('a', { className: 'rp-btn rp-btn-outline rp-btn-small', href: result.downloads.markdown, download: '' }, h(Icon, { name: 'download', size: 15 }), t('btn.downloadMd')),
+            h('a', { className: 'rp-btn rp-btn-primary rp-btn-small', href: result.downloads.pdf, download: '' }, h(Icon, { name: 'download', size: 15 }), t('btn.downloadPdf')),
+          ),
+        ),
+        h('div', { className: 'rp-result-facts' },
+          h('span', { className: 'rp-fact' }, h(Icon, { name: 'file', size: 13 }), result.filename),
+          h('span', { className: 'rp-fact-pill' }, t('result.pagesStat', { pages: stats.pages ?? pages.length })),
+          h('span', { className: 'rp-fact-pill' }, t('result.blocksStat', { blocks: stats.translatedBlocks ?? stats.totalBlocks ?? 0 })),
+          h('span', { className: 'rp-fact-pill' }, t('result.timeStat', { time: formatDuration(stats.elapsedMs) })),
+          h('span', { className: 'rp-fact-pill rp-fact-model' }, h(Icon, { name: 'sparkles', size: 12 }), `${model.provider || ''}/${model.model || ''}`),
+          result.targetLabel ? h('span', { className: 'rp-fact-pill rp-fact-target' }, `${t('progress.target')} ${result.targetLabel}`) : null,
+          stats.ocrPages?.length ? h('span', { className: 'rp-fact-pill rp-fact-ocr', title: stats.ocrPages.join(', ') }, t('result.ocrPages', { pages: stats.ocrPages.length })) : null,
+        ),
+        warnings.length ? h('details', { className: 'rp-warnings' },
+          h('summary', null, h(Icon, { name: 'alert', size: 14 }), h('span', null, t('result.warnings', { count: warnings.length }))),
+          h('div', { className: 'rp-warnings-body' }, h('p', null, t('result.warningHint')), h('ul', null, warnings.slice(0, 12).map((w, i) => h('li', { key: i }, w))), warnings.length > 12 ? h('p', null, `… +${warnings.length - 12}`) : null),
+        ) : null,
+        h('div', { className: 'rp-result-body' },
+          h('div', { className: 'rp-viewer' },
+            h('div', { className: 'rp-viewer-toolbar' },
+              h('div', { className: 'rp-page-pills', role: 'tablist', 'aria-label': t('result.pageLabel', { page: '…' }) },
+                pages.map((p) => h('button', { key: p.pageNumber, type: 'button', role: 'tab', 'aria-selected': p.pageNumber === page.pageNumber ? 'true' : 'false', 'aria-label': t('a11y.page', { page: p.pageNumber }), className: `rp-page-pill${p.pageNumber === page.pageNumber ? ' is-active' : ''}`, onClick: () => changePage(p.pageNumber) }, `${p.pageNumber}`, p.usedOcr ? h('span', { className: 'rp-page-ocr' }, 'OCR') : null)),
+              ),
+              h('div', { className: 'rp-view-tabs', role: 'tablist' },
+                [['side', 'result.view.side'], ['target', 'result.view.target'], ['source', 'result.view.source']].map(([value, labelKey]) => h('button', { key: value, type: 'button', role: 'tab', 'aria-selected': viewMode === value ? 'true' : 'false', className: `rp-view-tab${viewMode === value ? ' is-active' : ''}`, onClick: () => setView(value) }, t(labelKey))),
+              ),
+            ),
+            h('div', { className: 'rp-paper-stage' },
+              h('div', { className: `rp-pages${viewMode === 'side' ? ' is-side' : ' is-single'}` },
+                showSource ? h('figure', { className: 'rp-paper-figure', key: `src-${page.pageNumber}` },
+                  h('figcaption', { className: 'rp-figure-label' }, t('result.viewerSource')),
+                  h('div', { className: 'rp-paper' }, h('img', { src: page.sourceImageUrl, alt: t('result.sourcePreviewAlt', { page: page.pageNumber }), draggable: false })),
+                ) : null,
+                showTarget ? h('figure', { className: 'rp-paper-figure', key: `tgt-${page.pageNumber}` },
+                  h('figcaption', { className: 'rp-figure-label rp-figure-label-target' }, t('result.viewerTarget')),
+                  h('div', { className: 'rp-paper' }, h('img', { src: page.translatedImageUrl, alt: t('result.targetPreviewAlt', { page: page.pageNumber }), draggable: false })),
+                ) : null,
+              ),
+            ),
+            h('div', { className: 'rp-viewer-foot' }, h(Icon, { name: 'scan', size: 13 }), t('result.footer')),
+          ),
+          h('aside', { className: 'rp-inspector' },
+            h('div', { className: 'rp-inspector-head' },
+              h('div', { className: 'rp-inspector-title' }, t('result.inspector')),
+              h('div', { className: 'rp-inspector-count' }, t('result.inspectorCount', { count: page.blocks.length })),
+            ),
+            h('div', { className: 'rp-inspector-list' },
+              page.blocks.length === 0 ? h('div', { className: 'rp-inspector-empty' }, t('result.noBlocks')) : page.blocks.map((block) => h('div', { key: block.id, className: `rp-pair${block.kind === 'heading' ? ' is-heading' : ''}` },
+                h('div', { className: 'rp-pair-label' }, `${block.kind === 'heading' ? t('result.headingTag') : t('result.sourceLabel')} · ${block.id}`),
+                h('p', { className: 'rp-pair-source', lang: 'und' }, block.text),
+                h('div', { className: 'rp-pair-divider' }, h(Icon, { name: 'arrow', size: 11 })),
+                h('p', { className: 'rp-pair-target', lang: 'und' }, block.translation || block.text),
+              )),
+            ),
+          ),
+        ),
+      );
+    }
+
+    // -------------------------------------------------------------- workspace --
+    function Workspace(props) {
+      const state = useStore();
+      const t = useMemo(() => makeT(props.t), [props.t]);
+      const tRef = useRef(t);
+      tRef.current = t;
+      const [health, setHealth] = useState(null);
+      const [healthError, setHealthError] = useState(null);
+      const [models, setModels] = useState(null);
+      const [loadingInfo, setLoadingInfo] = useState(false);
+      const [infoError, setInfoError] = useState(null);
+      const [pollError, setPollError] = useState(null);
+      const [reloadTick, setReloadTick] = useState(0);
+      const close = useCallback(() => {
+        if (uploadController) { uploadController.abort(); uploadController = null; }
+        store.set({ open: false, uploading: false });
+      }, []);
+
+      const loadInfo = useCallback(() => {
+        let cancelled = false;
+        setLoadingInfo(true);
+        setInfoError(null);
+        setHealthError(null);
+        Promise.all([
+          apiGet('/health').catch((error) => ({ ok: false, error: error.message })),
+          apiGet(`/models?sessionId=${encodeURIComponent(state.sessionId || '')}`).catch((error) => ({ ok: false, error: error.message })),
+        ]).then(([healthData, modelsData]) => {
+          if (cancelled) return;
+          if (healthData && healthData.ok) setHealth(healthData);
+          else { setHealth(null); setHealthError(healthData?.error || healthData?.message || 'network error'); }
+          if (modelsData && modelsData.ok) {
+            setModels(modelsData);
+            const current = store.state.options;
+            const list = modelsData.models || [];
+            const stillAvailable = list.some((m) => m.provider === current.provider && m.id === current.model);
+            if (!stillAvailable) {
+              const next = modelsData.default
+                ? { provider: modelsData.default.provider, model: modelsData.default.model }
+                : { provider: '', model: '' };
+              if (next.provider !== current.provider || next.model !== current.model) {
+                store.set({ options: { ...current, ...next } });
+              }
+            }
+          } else {
+            setInfoError(modelsData?.error || modelsData?.message || 'network error');
+          }
+        }).finally(() => { if (!cancelled) setLoadingInfo(false); });
+        return () => { cancelled = true; };
+      }, [state.sessionId]);
+
+      useEffect(() => {
+        if (!state.open) return undefined;
+        return loadInfo();
+      }, [state.open, reloadTick, loadInfo]);
+
+      useEffect(() => {
+        if (!state.open) return undefined;
+        const onKey = (event) => {
+          if (event.isComposing || event.keyCode === 229) return;
+          if (event.key === 'Escape') close();
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+      }, [state.open, close]);
+
+      // Poll while open and running. The job keeps executing on the Host even
+      // if the window is closed; reopening restarts this same polling effect.
+      useEffect(() => {
+        if (!state.open || !state.jobId) return undefined;
+        if (state.phase !== 'running') return undefined;
+        let stopped = false;
+        let timer = null;
+        const id = state.jobId;
+        const tick = async () => {
+          if (stopped) return;
+          try {
+            const data = await apiGet(`/job?id=${encodeURIComponent(id)}`);
+            if (stopped) return;
+            setPollError(null);
+            const job = data.job;
+            if (job.status === 'done') {
+              try {
+                const full = await apiGet(`/job?id=${encodeURIComponent(id)}&include=result`);
+                if (stopped) return;
+                const pages = full.job.pages || [];
+                store.set({ job: full.job, result: full.job, phase: 'done', selectedPage: pages[0]?.pageNumber, viewMode: 'side', file: null, cancelling: false });
+                return;
+              } catch (error) {
+                if (stopped) return;
+                setPollError(tRef.current('err.poll', { msg: error.message }));
+              }
+            } else if (job.status === 'error' || job.status === 'cancelled') {
+              store.set({ job, phase: job.status === 'cancelled' ? 'cancelled' : 'error', error: job.error || null, cancelling: false });
+              return;
+            } else {
+              if (store.state.job?.updatedAt !== job.updatedAt || store.state.job?.progress?.message !== job.progress?.message) store.set({ job });
+            }
+          } catch (error) {
+            if (stopped) return;
+            if (/not found|expired|404/i.test(error.message || '')) {
+              store.set({ phase: 'error', error: tRef.current('err.expired') });
+              return;
+            }
+            setPollError(tRef.current('err.poll', { msg: error.message }));
+          }
+          if (!stopped) timer = setTimeout(tick, 1000);
+        };
+        timer = setTimeout(tick, 100);
+        return () => { stopped = true; clearTimeout(timer); };
+      }, [state.open, state.jobId, state.phase, state.sessionId]);
+
+      if (!state.open) return null;
+      const ocrReady = health?.ocr?.detReady && health?.ocr?.recReady;
+      const modelCount = models?.models?.length || 0;
+      const content = state.phase === 'running' ? h(RunningView, { t, state })
+        : state.phase === 'done' ? h(ResultView, { t, state })
+        : state.phase === 'error' || state.phase === 'cancelled' ? h(ErrorView, { t, state })
+        : h(SetupView, { t, state, models, health, healthError, infoError, loadingInfo, onReloadModels: () => setReloadTick((x) => x + 1) });
+      return h('div', { className: 'rp-backdrop', onMouseDown: (event) => { if (event.button === 0 && event.target === event.currentTarget) close(); } },
+        h('div', { className: `rp-sheet rp-phase-${state.phase}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'RetainPDF · ' + t('brand.tag') },
+          h('header', { className: 'rp-header' },
+            h('div', { className: 'rp-brand' },
+              h('div', { className: 'rp-brand-mark' }, h(LogoMark, { size: 34 })),
+              h('div', { className: 'rp-brand-copy' },
+                h('div', { className: 'rp-brand-line' }, h('span', { className: 'rp-brand-name' }, 'RetainPDF'), h('span', { className: 'rp-brand-badge' }, 'for DeepSeek Harness')),
+                h('div', { className: 'rp-brand-sub' }, t('brand.tag')),
+              ),
+            ),
+            h('div', { className: 'rp-header-right' },
+              h('div', { className: 'rp-status-chip' },
+                h('span', { className: `rp-health-dot${health ? (ocrReady ? ' is-ok' : ' is-warn') : healthError ? ' is-warn' : ' is-idle'}` }),
+                h('span', { className: 'rp-status-text' }, health ? (ocrReady ? t('status.ocrReady') : t('status.ocrMissing')) : healthError ? t('status.healthFailed') : t('status.connecting')),
+                h('span', { className: 'rp-sep' }, '·'),
+                h('span', { className: 'rp-status-text' }, models ? (modelCount ? t('status.modelsReady', { count: modelCount }) : t('model.none')) : loadingInfo ? t('status.connecting') : infoError ? t('status.modelsFailed') : t('model.none')),
+              ),
+              h('button', { type: 'button', className: 'rp-close-btn', autoFocus: true, onClick: close, title: t('btn.close'), 'aria-label': t('a11y.close') }, h(Icon, { name: 'close', size: 18 })),
+            ),
+          ),
+          h('div', { className: 'rp-sheet-body' },
+            content,
+            pollError && state.phase === 'running' ? h('div', { className: 'rp-toast-error', role: 'alert' }, pollError) : null,
+          ),
+        ),
+      );
+    }
+
+    // ----------------------------------------------------------------- style --
+    const CSS = `
+.rp-launcher{align-items:center;gap:6px;height:28px;padding:0 9px 0 6px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary,#667085);font:inherit;font-size:12.5px;font-weight:550;line-height:1;cursor:pointer;transition:background .16s ease,color .16s ease,border-color .16s ease;white-space:nowrap}
+.rp-launcher:hover,.rp-launcher[aria-expanded="true"]{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.12));color:var(--dsw-alias-label-primary,#182230);border-color:var(--dsw-alias-border-l1,rgba(127,127,127,.2))}
+.rp-launcher:focus-visible,.rp-close-btn:focus-visible,.rp-btn:focus-visible,.rp-dropzone:focus-visible,.rp-segment-btn:focus-visible,.rp-page-pill:focus-visible,.rp-view-tab:focus-visible,.rp-icon-text-btn:focus-visible,.rp-glossary-toggle:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#2563eb);outline-offset:2px}
+.rp-launcher .rp-logo{flex:none;border-radius:6px;display:block}
+.rp-launcher-label{letter-spacing:.01em}
+.rp-launcher-live{width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-state-success-primary,#16a36a);box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-state-success-primary,#16a36a) 22%,transparent);animation:rpPulse 1.4s ease-in-out infinite}
+.rp-backdrop{--rp-teal:#146f80;--rp-teal-deep:#0f5666;--rp-coral:#e65f45;position:fixed;inset:0;z-index:2147480000;display:flex;align-items:center;justify-content:center;padding:22px;background:rgba(7,18,28,.52);-webkit-backdrop-filter:blur(7px) saturate(.9);backdrop-filter:blur(7px) saturate(.9);animation:rpFade .16s ease;box-sizing:border-box;font-family:inherit;color:var(--dsw-alias-label-primary,#182230)}
+.rp-backdrop *,.rp-backdrop *::before,.rp-backdrop *::after{box-sizing:border-box}
+.rp-sheet{width:min(1280px,100%);height:min(880px,100%);min-height:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.35));border-radius:24px;background:var(--dsw-alias-bg-overlay,var(--dsw-alias-bg-layer-1,#fff));box-shadow:0 32px 90px rgba(2,12,22,.46),0 2px 0 rgba(255,255,255,.35) inset;animation:rpRise .22s cubic-bezier(.2,.75,.25,1);color:var(--dsw-alias-label-primary,#182230)}
+.rp-header{flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 22px;border-bottom:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.22));background:color-mix(in srgb,var(--dsw-alias-bg-layer-1,#fff) 90%,var(--dsw-alias-brand-primary,#16697a) 10%)}
+.rp-brand{display:flex;align-items:center;gap:11px;min-width:0}
+.rp-brand-mark{display:flex;flex:none;filter:drop-shadow(0 4px 9px rgba(11,48,64,.22))}
+.rp-brand-copy{display:flex;flex-direction:column;gap:3px;min-width:0}
+.rp-brand-line{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap}
+.rp-brand-name{font-size:19px;font-weight:700;letter-spacing:.01em;line-height:1.1}
+.rp-brand-badge{font-size:10.5px;font-weight:600;letter-spacing:.02em;padding:2px 7px;border-radius:99px;color:var(--dsw-alias-label-secondary,#667085);background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.1));border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.2));white-space:nowrap}
+.rp-brand-sub{font-size:12px;color:var(--dsw-alias-label-secondary,#667085);letter-spacing:.02em}
+.rp-header-right{display:flex;align-items:center;gap:12px;flex:none}
+.rp-status-chip{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--dsw-alias-label-secondary,#667085);padding:6px 11px;border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.2));border-radius:99px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-1,#fff) 78%,transparent);white-space:nowrap}
+.rp-status-text{white-space:nowrap}
+.rp-health-dot{width:7px;height:7px;border-radius:50%;background:var(--dsw-alias-state-idle-primary,#98a2b3);flex:none}
+.rp-health-dot.is-ok{background:var(--dsw-alias-state-success-primary,#12a36b);box-shadow:0 0 0 2px color-mix(in srgb,var(--dsw-alias-state-success-primary,#12a36b) 20%,transparent)}
+.rp-health-dot.is-warn{background:var(--dsw-alias-state-warn-primary,#f59e0b)}
+.rp-sep{opacity:.5}
+.rp-close-btn{width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;border:1px solid transparent;background:transparent;color:var(--dsw-alias-label-secondary,#667085);cursor:pointer;transition:background .15s ease,color .15s ease}
+.rp-close-btn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.14));color:var(--dsw-alias-label-primary,#182230)}
+.rp-sheet-body{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;position:relative;background:var(--dsw-alias-bg-layer-1,#fff)}
+.rp-setup-scroll{flex:1;min-height:0;overflow:auto;padding:20px 24px 14px;display:flex;flex-direction:column;gap:16px;scrollbar-width:thin}
+.rp-hero{position:relative;display:flex;align-items:center;justify-content:space-between;gap:24px;overflow:hidden;border-radius:18px;padding:21px 26px;min-height:136px;border:1px solid color-mix(in srgb,var(--rp-teal) 24%,var(--dsw-alias-border-l1,transparent));background:linear-gradient(118deg,color-mix(in srgb,var(--rp-teal) 13%,var(--dsw-alias-bg-layer-1,#fff)) 0%,var(--dsw-alias-bg-layer-1,#fff) 56%,color-mix(in srgb,var(--rp-coral) 9%,var(--dsw-alias-bg-layer-1,#fff)) 100%)}
+.rp-hero::before{content:"";position:absolute;right:84px;top:-100px;width:260px;height:260px;border-radius:50%;border:1px solid color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 14%,transparent);pointer-events:none}
+.rp-hero::after{content:"";position:absolute;right:26px;bottom:-120px;width:230px;height:230px;border-radius:50%;background:color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 7%,transparent);pointer-events:none}
+.rp-hero-copy{position:relative;z-index:1;max-width:760px;display:flex;flex-direction:column;gap:7px}
+.rp-eyebrow{font-size:10px;font-weight:700;letter-spacing:.16em;color:color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 78%,var(--dsw-alias-label-primary,#182230));opacity:.95}
+.rp-hero-title{margin:0;font-size:clamp(22px,2.3vw,29px);line-height:1.18;font-weight:720;letter-spacing:-.015em;color:var(--dsw-alias-label-primary,#182230)}
+.rp-hero-sub{margin:1px 0 3px;font-size:13px;line-height:1.62;color:var(--dsw-alias-label-secondary,#667085);max-width:700px}
+.rp-feature-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px}
+.rp-feature{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:3px 9px;border-radius:99px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-1,#fff) 80%,transparent);border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.22));color:var(--dsw-alias-label-secondary,#667085)}
+.rp-feature svg{color:var(--dsw-alias-brand-primary,#16697a)}
+.rp-hero-art{position:relative;width:144px;height:110px;flex:none;z-index:1;margin-right:6px}
+.rp-art-card{position:absolute;width:82px;height:102px;border-radius:10px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.3));box-shadow:0 12px 26px rgba(12,42,58,.16);background:var(--dsw-alias-bg-layer-1,#fff)}
+.rp-art-back{right:4px;top:4px;transform:rotate(8deg);background:color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 12%,var(--dsw-alias-bg-layer-1,#fff))}
+.rp-art-front{left:8px;top:1px;transform:rotate(-4deg);padding:15px 11px;display:flex;flex-direction:column;gap:7px}
+.rp-art-line{height:5px;border-radius:99px;background:var(--dsw-alias-border-l2,rgba(127,127,127,.34))}
+.rp-art-line.rp-art-title{height:7px;width:62%;background:var(--dsw-alias-brand-primary,#16697a);opacity:.8;margin-bottom:2px}
+.rp-art-badge{margin-top:auto;align-self:flex-end;display:flex;filter:drop-shadow(0 5px 8px rgba(12,42,58,.22))}
+.rp-setup-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:18px;align-items:stretch}
+.rp-setup-main{display:flex;flex-direction:column;gap:10px;min-width:0}
+.rp-setup-panel{display:flex;flex-direction:column;gap:12px;min-width:0;padding:16px 17px;border-radius:16px;border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.22));background:color-mix(in srgb,var(--dsw-alias-bg-layer-2,rgba(127,127,127,.06)) 72%,var(--dsw-alias-bg-layer-1,#fff))}
+.rp-hidden-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.rp-dropzone{flex:1;min-height:214px;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:24px 18px;border-radius:16px;border:1.5px dashed color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 38%,var(--dsw-alias-border-l2,rgba(127,127,127,.32)));background:radial-gradient(circle at 50% 32%,color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 7%,transparent),transparent 58%),var(--dsw-alias-bg-layer-2,rgba(127,127,127,.05));color:var(--dsw-alias-label-primary,#182230);font:inherit;cursor:pointer;transition:border-color .16s ease,background .16s ease,transform .16s ease}
+.rp-dropzone:hover,.rp-dropzone.is-dragging{border-color:var(--dsw-alias-brand-primary,#16697a);background:color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 9%,var(--dsw-alias-bg-layer-1,#fff));transform:translateY(-1px)}
+.rp-drop-icon{width:52px;height:52px;display:flex;align-items:center;justify-content:center;border-radius:16px;color:var(--dsw-alias-brand-primary,#16697a);background:color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 11%,var(--dsw-alias-bg-layer-1,#fff));border:1px solid color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 22%,transparent);box-shadow:0 6px 16px rgba(12,42,58,.08);margin-bottom:4px}
+.rp-drop-title{font-size:14.5px;font-weight:650;letter-spacing:-.005em}
+.rp-drop-hint{font-size:12px;color:var(--dsw-alias-label-secondary,#667085)}
+.rp-drop-limit{font-size:10.5px;color:var(--dsw-alias-label-secondary,#667085);opacity:.82;margin-top:5px;padding:3px 9px;border-radius:99px;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.1))}
+.rp-file-card{flex:1;min-height:214px;display:flex;align-items:center;gap:14px;padding:20px 18px;border-radius:16px;border:1px solid color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 34%,var(--dsw-alias-border-l1,transparent));background:linear-gradient(135deg,color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 8%,var(--dsw-alias-bg-layer-1,#fff)),var(--dsw-alias-bg-layer-1,#fff))}
+.rp-file-icon{flex:none;width:62px;height:74px;display:flex;align-items:center;justify-content:center;border-radius:10px;color:var(--dsw-alias-brand-primary,#16697a);background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.22));box-shadow:0 10px 22px rgba(12,42,58,.1);position:relative}
+.rp-file-icon::after{content:"PDF";position:absolute;left:50%;bottom:7px;transform:translateX(-50%);font-size:8px;font-weight:800;letter-spacing:.08em;color:#e9563f}
+.rp-file-meta{min-width:0;display:flex;flex-direction:column;gap:4px;flex:1}
+.rp-file-kicker{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--dsw-alias-brand-primary,#16697a);opacity:.85}
+.rp-file-name{font-size:15px;font-weight:650;color:var(--dsw-alias-label-primary,#182230);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word;line-height:1.35}
+.rp-file-sub{font-size:11.5px;color:var(--dsw-alias-label-secondary,#667085)}
+.rp-file-actions{display:flex;flex-direction:column;gap:6px;flex:none}
+.rp-inline-error,.rp-toast-error{display:flex;align-items:flex-start;gap:7px;padding:9px 12px;border-radius:10px;font-size:12px;line-height:1.5;color:var(--dsw-alias-state-error-primary,#d92d20);background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#d92d20) 8%,transparent);border:1px solid color-mix(in srgb,var(--dsw-alias-state-error-primary,#d92d20) 22%,transparent)}
+.rp-inline-error svg,.rp-toast-error svg{flex:none;margin-top:2px}
+.rp-toast-error{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:5;box-shadow:0 8px 24px rgba(0,0,0,.14);background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#d92d20) 8%,var(--dsw-alias-bg-layer-1,#fff));border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary,#d92d20) 36%,transparent);max-width:calc(100% - 32px)}
+.rp-field-row{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+.rp-field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.rp-label-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rp-label{font-size:11.5px;font-weight:650;letter-spacing:.02em;color:var(--dsw-alias-label-secondary,#667085)}
+.rp-input{width:100%;height:36px;padding:0 11px;border-radius:9px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.34));background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary,#182230);font:inherit;font-size:13px;line-height:1.4;outline:none;transition:border-color .15s ease,box-shadow .15s ease}
+.rp-input:hover{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 42%,var(--dsw-alias-border-l2,transparent))}
+.rp-input:focus{border-color:var(--dsw-alias-brand-primary,#16697a);box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 16%,transparent)}
+.rp-input::placeholder{color:var(--dsw-alias-label-secondary,#667085);opacity:.66}
+.rp-select-wrap{position:relative;display:block}
+.rp-select{appearance:none;-webkit-appearance:none;padding-right:30px;cursor:pointer}
+.rp-select-wrap>svg{position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--dsw-alias-label-secondary,#667085)}
+.rp-model-select{font-weight:550}
+.rp-textarea{height:auto;min-height:88px;padding:9px 11px;resize:vertical;line-height:1.55;font-size:12.5px}
+.rp-field-hint{font-size:11px;line-height:1.55;color:var(--dsw-alias-label-secondary,#667085);opacity:.9}
+.rp-field-error{color:var(--dsw-alias-state-error-primary,#d92d20);opacity:1}
+.rp-segment{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:3px;border-radius:10px;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.1));border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.18))}
+.rp-segment-btn{border:0;height:30px;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary,#667085);font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:background .15s ease,color .15s ease,box-shadow .15s ease}
+.rp-segment-btn:hover{color:var(--dsw-alias-label-primary,#182230)}
+.rp-segment-btn.is-active{background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-brand-primary,#16697a);box-shadow:0 1px 4px rgba(15,23,42,.12)}
+.rp-icon-text-btn{display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;padding:2px 4px;border-radius:5px;color:var(--dsw-alias-label-secondary,#667085);font:inherit;font-size:10.5px;cursor:pointer}
+.rp-icon-text-btn:hover{color:var(--dsw-alias-brand-primary,#16697a);background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.1))}
+.rp-icon-text-btn:disabled{opacity:.5;cursor:default}
+.rp-models-empty{font-size:12px;line-height:1.55;color:var(--dsw-alias-label-primary,#182230);padding:9px 11px;border-radius:9px;background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#f59e0b) 10%,transparent);border:1px dashed color-mix(in srgb,var(--dsw-alias-state-warn-primary,#f59e0b) 42%,transparent)}
+.rp-glossary{border-top:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.16));padding-top:4px}
+.rp-glossary-toggle{width:100%;display:flex;align-items:center;gap:6px;padding:5px 0;border:0;background:transparent;color:var(--dsw-alias-label-secondary,#667085);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;text-align:left}
+.rp-glossary-toggle:hover{color:var(--dsw-alias-label-primary,#182230)}
+.rp-glossary-toggle .rp-chevron{margin-left:auto;display:inline-flex;transition:transform .16s ease}
+.rp-glossary-toggle .rp-chevron.is-open{transform:rotate(180deg)}
+.rp-glossary-body{display:flex;flex-direction:column;gap:6px;padding-top:5px}
+.rp-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:36px;padding:0 15px;border-radius:10px;border:1px solid transparent;font:inherit;font-size:13px;font-weight:650;line-height:1;text-decoration:none;white-space:nowrap;cursor:pointer;transition:transform .14s ease,background .14s ease,box-shadow .14s ease,border-color .14s ease,opacity .14s ease;user-select:none}
+.rp-btn:active{transform:translateY(1px)}
+.rp-btn:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}
+.rp-btn-small{height:32px;padding:0 12px;font-size:12px;border-radius:9px;gap:5px}
+.rp-btn-primary{background:var(--rp-teal,#146f80);color:#ffffff;box-shadow:0 8px 18px color-mix(in srgb,var(--rp-teal,#146f80) 26%,transparent),0 1px 0 rgba(255,255,255,.25) inset}
+.rp-btn-primary:hover{background:var(--rp-teal-deep,#0f5666);box-shadow:0 10px 24px color-mix(in srgb,var(--rp-teal,#146f80) 34%,transparent)}
+.rp-btn-primary:disabled{opacity:.48;cursor:not-allowed;box-shadow:none;transform:none;filter:grayscale(.25)}
+.rp-btn-outline{border-color:var(--dsw-alias-border-l2,rgba(127,127,127,.34));background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary,#182230)}
+.rp-btn-outline:hover{border-color:var(--dsw-alias-brand-primary,#16697a);color:var(--dsw-alias-brand-primary,#16697a);background:color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 6%,var(--dsw-alias-bg-layer-1,#fff))}
+.rp-btn-ghost{background:transparent;color:var(--dsw-alias-label-secondary,#667085);border-color:transparent}
+.rp-btn-ghost:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.12));color:var(--dsw-alias-label-primary,#182230)}
+.rp-danger-text{color:var(--dsw-alias-state-error-primary,#d92d20)!important}
+.rp-danger-text:hover{background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#d92d20) 8%,transparent)!important}
+.rp-start-btn{height:42px;width:100%;border-radius:11px;font-size:14px;margin-top:1px;gap:8px}
+.rp-start-btn>span:first-child{flex:none}
+.rp-start-btn>svg:last-child{margin-left:2px;opacity:.9}
+.rp-spinner{width:14px;height:14px;border-radius:50%;border:2px solid color-mix(in srgb,var(--dsw-alias-label-secondary,#667085) 28%,transparent);border-top-color:var(--dsw-alias-brand-primary,#16697a);animation:rpSpin .8s linear infinite;flex:none;display:inline-block}
+.rp-spinner-light{border-color:color-mix(in srgb,var(--dsw-alias-bg-base,#fff) 35%,transparent);border-top-color:var(--dsw-alias-bg-base,#fff)}
+.rp-privacy-line{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:10.5px;color:var(--dsw-alias-label-secondary,#667085);min-height:18px}
+.rp-setup-foot{flex:none;display:flex;align-items:center;justify-content:center;gap:6px;padding:9px 18px 11px;border-top:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.15));font-size:11px;color:var(--dsw-alias-label-secondary,#667085);text-align:center}
+.rp-setup-foot svg{flex:none;color:var(--dsw-alias-state-success-primary,#12a36b)}
+.rp-running-view{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:28px;overflow:auto;background:radial-gradient(circle at 50% 0%,color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 12%,transparent),transparent 52%),var(--dsw-alias-bg-layer-1,#fff)}
+.rp-running-card{width:min(760px,100%);display:flex;flex-direction:column;gap:14px;padding:26px 28px 20px;border-radius:20px;border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.22));background:var(--dsw-alias-bg-layer-1,#fff);box-shadow:0 20px 50px rgba(15,30,45,.1)}
+.rp-running-top{display:flex;align-items:flex-start;justify-content:space-between;gap:18px}
+.rp-running-doc{display:flex;align-items:center;gap:12px;min-width:0}
+.rp-running-fileicon{flex:none;width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:var(--dsw-alias-brand-primary,#16697a);background:color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 10%,var(--dsw-alias-bg-layer-1,#fff));border:1px solid color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 18%,transparent)}
+.rp-running-title{font-size:18px;font-weight:700;letter-spacing:-.01em;line-height:1.25}
+.rp-running-filename{font-size:12px;color:var(--dsw-alias-label-secondary,#667085);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:440px}
+.rp-running-pct{font-size:42px;line-height:1;font-weight:720;letter-spacing:-.04em;color:var(--dsw-alias-brand-primary,#16697a);font-variant-numeric:tabular-nums;flex:none}
+.rp-running-pct span{font-size:17px;font-weight:600;margin-left:2px;opacity:.7;letter-spacing:0}
+.rp-progress-track{height:9px;border-radius:99px;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.12));overflow:hidden;position:relative}
+.rp-progress-fill{height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--rp-teal,#146f80),#2fa39a);background-size:200% 100%;animation:rpShimmer 2.2s linear infinite;transition:width .55s cubic-bezier(.25,.8,.25,1);box-shadow:0 0 14px color-mix(in srgb,var(--rp-teal,#146f80) 30%,transparent)}
+.rp-running-stage{font-size:13.5px;font-weight:600;color:var(--dsw-alias-label-primary,#182230);margin-top:-3px}
+.rp-running-message{font-size:11.5px;line-height:1.55;color:var(--dsw-alias-label-secondary,#667085);word-break:break-word}
+.rp-running-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.rp-meta-pill{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:550;padding:4px 9px;border-radius:99px;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.08));color:var(--dsw-alias-label-secondary,#667085);max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rp-meta-model{color:var(--dsw-alias-brand-primary,#16697a);background:color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 8%,transparent)}
+.rp-steps{display:flex;flex-direction:column;gap:0;margin-top:4px;padding:5px 2px}
+.rp-step{display:flex;align-items:flex-start;gap:11px;padding:9px 4px;position:relative;opacity:.55}
+.rp-step.is-active,.rp-step.is-done{opacity:1}
+.rp-step:not(:last-child)::before{content:"";position:absolute;left:17px;top:32px;bottom:-6px;width:1.5px;background:var(--dsw-alias-border-l1,rgba(127,127,127,.24))}
+.rp-step.is-done:not(:last-child)::before{background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#12a36b) 42%,transparent)}
+.rp-step-marker{flex:none;width:27px;height:27px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--dsw-alias-label-secondary,#667085);background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.1));border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.22));z-index:1}
+.rp-step.is-active .rp-step-marker{color:var(--dsw-alias-brand-primary,#16697a);background:color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 10%,var(--dsw-alias-bg-layer-1,#fff));border-color:color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 45%,transparent);box-shadow:0 0 0 4px color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 8%,transparent)}
+.rp-step.is-done .rp-step-marker{color:#ffffff;background:#0f7a55;border-color:transparent}
+.rp-step-copy{padding-top:3px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.rp-step-label{font-size:13px;font-weight:650;color:var(--dsw-alias-label-primary,#182230)}
+.rp-step.is-active .rp-step-label{color:var(--dsw-alias-brand-primary,#16697a)}
+.rp-step-detail{font-size:11.5px;color:var(--dsw-alias-label-secondary,#667085);line-height:1.5}
+.rp-running-foot{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-top:13px;border-top:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.16));margin-top:1px}
+.rp-running-hint{font-size:11px;line-height:1.55;color:var(--dsw-alias-label-secondary,#667085)}
+.rp-state-view{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:28px;overflow:auto;background:radial-gradient(circle at 50% 0%,color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 8%,transparent),transparent 52%),var(--dsw-alias-bg-layer-1,#fff)}
+.rp-state-card{width:min(560px,100%);display:flex;flex-direction:column;align-items:center;text-align:center;gap:11px;padding:32px 30px 28px;border-radius:20px;border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.22));background:var(--dsw-alias-bg-layer-1,#fff);box-shadow:0 18px 44px rgba(15,30,45,.09)}
+.rp-state-icon{width:62px;height:62px;border-radius:18px;display:flex;align-items:center;justify-content:center;color:var(--dsw-alias-state-error-primary,#d92d20);background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#d92d20) 9%,transparent);border:1px solid color-mix(in srgb,var(--dsw-alias-state-error-primary,#d92d20) 20%,transparent)}
+.rp-state-card.is-cancel .rp-state-icon{color:var(--dsw-alias-label-secondary,#667085);background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.1));border-color:var(--dsw-alias-border-l1,rgba(127,127,127,.22))}
+.rp-state-title{margin:4px 0 0;font-size:22px;font-weight:720;letter-spacing:-.01em}
+.rp-state-message{margin:0;font-size:13.5px;line-height:1.7;color:var(--dsw-alias-label-secondary,#667085);max-width:460px;word-break:break-word}
+.rp-state-file{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--dsw-alias-label-secondary,#667085);padding:4px 10px;border-radius:99px;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.08));max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rp-state-actions{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap;justify-content:center}
+.rp-result-view{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.rp-result-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 22px 10px;flex-wrap:wrap}
+.rp-result-heading{display:flex;align-items:center;gap:10px;min-width:0}
+.rp-result-check{flex:none;width:32px;height:32px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#ffffff;background:#0f7a55;box-shadow:0 6px 13px color-mix(in srgb,#0f7a55 25%,transparent)}
+.rp-result-title{margin:0;font-size:17px;font-weight:720;letter-spacing:-.01em;line-height:1.25}
+.rp-result-sub{font-size:11.5px;color:var(--dsw-alias-label-secondary,#667085);margin-top:2px;line-height:1.45}
+.rp-result-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.rp-result-facts{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:0 22px 10px}
+.rp-fact{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary,#182230);max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:2px}
+.rp-fact-pill{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:550;padding:3px 9px;border-radius:99px;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.08));border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.14));color:var(--dsw-alias-label-secondary,#667085);white-space:nowrap}
+.rp-fact-model{color:var(--dsw-alias-brand-primary,#16697a);background:color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 8%,transparent);border-color:color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 16%,transparent)}
+.rp-fact-target{color:var(--dsw-alias-brand-primary,#16697a)}
+.rp-fact-ocr{color:var(--dsw-alias-label-primary,#182230);background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#12a36b) 12%,transparent)}
+.rp-warnings{flex:none;margin:0 22px 9px;font-size:11px;border-radius:9px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-warn-primary,#f59e0b) 30%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#f59e0b) 8%,transparent);color:var(--dsw-alias-label-primary,#182230);overflow:hidden}
+.rp-warnings summary{display:flex;align-items:center;gap:6px;padding:7px 11px;cursor:pointer;font-weight:600;color:var(--dsw-alias-label-primary,#182230);list-style:none}
+.rp-warnings summary::-webkit-details-marker{display:none}
+.rp-warnings-body{padding:0 12px 9px 31px;font-size:11px;line-height:1.6;color:var(--dsw-alias-label-secondary,#667085);max-height:110px;overflow:auto}
+.rp-warnings-body p{margin:0 0 4px}
+.rp-warnings-body ul{margin:0;padding-left:16px}
+.rp-result-body{flex:1;min-height:0;display:flex;border-top:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.18))}
+.rp-viewer{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.07))}
+.rp-viewer-toolbar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 16px;border-bottom:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.13));background:color-mix(in srgb,var(--dsw-alias-bg-layer-1,#fff) 88%,transparent);overflow:hidden}
+.rp-page-pills{display:flex;align-items:center;gap:5px;overflow-x:auto;scrollbar-width:thin;min-width:0;padding:1px}
+.rp-page-pill{flex:none;display:inline-flex;align-items:center;gap:4px;height:27px;padding:0 9px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--dsw-alias-label-secondary,#667085);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rp-page-pill:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.1));color:var(--dsw-alias-label-primary,#182230)}
+.rp-page-pill.is-active{color:var(--dsw-alias-brand-primary,#16697a);background:color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 10%,transparent);border-color:color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 26%,transparent)}
+.rp-page-ocr{font-size:8px;font-weight:700;letter-spacing:.03em;padding:1px 4px;border-radius:4px;background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#12a36b) 14%,transparent);color:var(--dsw-alias-label-primary,#182230)}
+.rp-view-tabs{flex:none;display:flex;align-items:center;gap:2px;padding:2px;border-radius:8px;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.09));border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.15))}
+.rp-view-tab{border:0;height:24px;padding:0 9px;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary,#667085);font:inherit;font-size:10.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.rp-view-tab:hover{color:var(--dsw-alias-label-primary,#182230)}
+.rp-view-tab.is-active{background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-brand-primary,#16697a);box-shadow:0 1px 4px rgba(15,23,42,.11)}
+.rp-paper-stage{flex:1;min-height:0;overflow:auto;padding:18px 18px 20px;background-image:radial-gradient(color-mix(in srgb,var(--dsw-alias-border-l2,rgba(127,127,127,.3)) 36%,transparent) .65px,transparent .65px);background-size:15px 15px;scrollbar-width:thin}
+.rp-pages{display:flex;align-items:flex-start;justify-content:center;gap:22px;min-height:100%}
+.rp-pages.is-side .rp-paper-figure{width:calc(50% - 11px);max-width:440px}
+.rp-pages.is-single .rp-paper-figure{width:min(100%,560px)}
+.rp-paper-figure{margin:0;min-width:0;display:flex;flex-direction:column;gap:7px;animation:rpPaperIn .3s ease both}
+.rp-paper-figure:nth-child(2){animation-delay:.05s}
+.rp-figure-label{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:3px 9px;border-radius:99px;color:var(--dsw-alias-label-secondary,#667085);background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.2))}
+.rp-figure-label-target{color:var(--dsw-alias-bg-base,#fff);background:var(--dsw-alias-brand-primary,#16697a);border-color:transparent}
+.rp-paper{background:#fff;border-radius:4px;overflow:hidden;box-shadow:0 2px 3px rgba(15,30,45,.08),0 14px 34px rgba(15,30,45,.18);border:1px solid rgba(15,30,45,.08);line-height:0}
+.rp-paper img{display:block;width:100%;height:auto;-webkit-user-drag:none}
+.rp-viewer-foot{flex:none;display:flex;align-items:center;gap:5px;padding:6px 14px;border-top:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.13));font-size:10px;color:var(--dsw-alias-label-secondary,#667085);background:var(--dsw-alias-bg-layer-1,#fff);opacity:.9}
+.rp-viewer-foot svg{flex:none;opacity:.75}
+.rp-inspector{flex:none;width:306px;min-height:0;display:flex;flex-direction:column;border-left:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.2));background:var(--dsw-alias-bg-layer-1,#fff)}
+.rp-inspector-head{flex:none;padding:12px 15px 9px;border-bottom:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.14));display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.rp-inspector-title{font-size:12.5px;font-weight:700;color:var(--dsw-alias-label-primary,#182230)}
+.rp-inspector-count{font-size:10.5px;color:var(--dsw-alias-label-secondary,#667085);white-space:nowrap}
+.rp-inspector-list{flex:1;min-height:0;overflow:auto;padding:10px 12px 16px;display:flex;flex-direction:column;gap:9px;scrollbar-width:thin}
+.rp-inspector-empty{font-size:11.5px;color:var(--dsw-alias-label-secondary,#667085);padding:16px 4px;line-height:1.6}
+.rp-pair{padding:9px 10px 10px;border-radius:11px;border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.2));background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.045));display:flex;flex-direction:column;gap:5px}
+.rp-pair.is-heading{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 22%,transparent);background:color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 4%,var(--dsw-alias-bg-layer-1,#fff))}
+.rp-pair-label{font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--dsw-alias-label-secondary,#667085);opacity:.74}
+.rp-pair-source{margin:0;font-size:11px;line-height:1.55;color:var(--dsw-alias-label-secondary,#667085);overflow-wrap:anywhere}
+.rp-pair-divider{display:flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;color:var(--dsw-alias-brand-primary,#16697a);background:color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 10%,transparent);margin-left:-2px}
+.rp-pair-target{margin:0;font-size:12px;line-height:1.62;color:var(--dsw-alias-label-primary,#182230);overflow-wrap:anywhere;font-weight:500}
+.rp-pair.is-heading .rp-pair-target{font-weight:680}
+@media (max-width:1080px){.rp-inspector{width:268px}.rp-pages.is-side{gap:14px}.rp-pages.is-side .rp-paper-figure{width:calc(50% - 7px)}.rp-status-chip .rp-status-text:nth-of-type(2),.rp-status-chip .rp-sep{display:none}}
+@media (max-width:900px){.rp-backdrop{padding:10px}.rp-sheet{border-radius:18px}.rp-hero-art{display:none}.rp-setup-grid{grid-template-columns:1fr}.rp-status-chip{display:none}.rp-launcher-label{display:none}.rp-result-body{flex-direction:column}.rp-inspector{width:auto;max-height:220px;border-left:0;border-top:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.2))}.rp-result-head{padding:11px 14px 8px}.rp-result-facts{padding:0 14px 9px}.rp-running-card{padding:20px 18px 16px}.rp-running-foot{flex-direction:column;align-items:stretch}.rp-running-hint{text-align:center}.rp-setup-scroll{padding:14px}.rp-hero{padding:17px 18px}.rp-viewer-toolbar{padding:7px 10px}.rp-paper-stage{padding:12px}.rp-result-actions{width:100%;justify-content:flex-end}}
+@media (max-width:620px){.rp-field-row{grid-template-columns:1fr}.rp-brand-badge{display:none}.rp-pages.is-side{flex-direction:column;align-items:center}.rp-pages.is-side .rp-paper-figure{width:min(100%,440px)}.rp-view-tabs{display:none}.rp-file-card{flex-wrap:wrap}.rp-file-actions{flex-direction:row;width:100%;justify-content:flex-end}.rp-result-sub{display:none}.rp-result-actions .rp-btn{flex:1}.rp-running-pct{font-size:34px}.rp-running-doc{align-items:flex-start}}
+@media (prefers-reduced-motion:reduce){.rp-backdrop,.rp-sheet,.rp-paper-figure,.rp-progress-fill,.rp-launcher-live,.rp-spinner{animation:none!important}.rp-progress-fill{background:var(--rp-teal,#146f80)}.rp-btn,.rp-dropzone{transition:none}}
+@keyframes rpFade{from{opacity:0}to{opacity:1}}
+@keyframes rpRise{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes rpPaperIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes rpPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(.8)}}
+@keyframes rpSpin{to{transform:rotate(360deg)}}
+@keyframes rpShimmer{0%{background-position:0 0}100%{background-position:-200% 0}}
+`;
+    function installStyles() {
+      if (typeof document === 'undefined') return () => {};
+      const id = 'dsh-retainpdf/workspace.css';
+      const existing = document.querySelector('style[data-plugin-css=' + JSON.stringify(id) + ']');
+      if (existing) return () => {};
+      const tag = document.createElement('style');
+      tag.dataset.plugin = 'dsh-retainpdf';
+      tag.dataset.pluginCss = id;
+      tag.textContent = CSS;
+      document.head.appendChild(tag);
+      return () => { tag.remove(); };
+    }
+
+    // ------------------------------------------------------------------ plugin --
+    return {
+      inject: ['slots', 'locale'],
+      apply(ctx) {
+        ctx.effect(installStyles, 'dsh-retainpdf: styles');
+        ctx.effect(() => ctx.locale.register(NS, dictionaries), 'dsh-retainpdf: dictionaries');
+        ctx.slots.inject(LAUNCHER_SLOT, () => ctx.slots.register({ name: LAUNCHER_SLOT, id: 'retainpdf-launcher', order: 40, locale: NS }, Launcher));
+        ctx.slots.inject(OVERLAY_SLOT, () => ctx.slots.register({ name: OVERLAY_SLOT, id: 'retainpdf-workspace', order: 60, locale: NS }, Workspace));
+      },
+    };
+  },
+});
