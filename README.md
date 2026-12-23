@@ -10,7 +10,16 @@
 
 ![RetainPDF 会话标题栏入口：与相邻工具图标同高同排的圆角图标按钮](docs/entry.png)
 
-## v2.1.0 新增：尽可能移植原版能力
+## v2.2.0 新增：多任务并行与历史任务中心
+
+- **多任务并行**：默认最多同时运行 **2** 个 PDF 翻译任务（可通过 `RETAINPDF_MAX_PARALLEL_JOBS` 或配置 `maxParallelJobs` 调为 1–6），最多 **8** 个任务运行或排队（`RETAINPDF_MAX_PENDING_JOBS` 可调）。超过并发上限的任务进入 FIFO 队列，运行中任务完成/失败/取消后自动启动下一个；每个任务可单独取消、查看进度与切换。原版高级设置中的 `workers` 仍是单任务内部并发，与多任务并发独立。
+- **任务中心与历史列表**：工作台标题栏新增“任务中心”按钮及运行中数量徽标；任务中心显示运行中/排队中/已完成/失败/已取消状态、进度条、模型、页码、队列位置、耗时与导出统计，可按“全部 / 进行中 / 已完成 / 未完成”筛选。点击任一任务即可切换到它当前的进度、错误详情、原文/译文对照结果，或返回新建任务。
+- **持久化本地历史**：任务元数据与产物保存在插件本地 `runtime/history/<jobId>/`（`meta.json` 原子写入 + `input.pdf`、`translated.pdf`、`translated.docx`、`bilingual.md`），**关闭插件、重载插件或重启 DSH 后历史仍在**。默认保留最近 **50** 条、最长 **30 天**（`RETAINPDF_HISTORY_ROOT` / 配置 `historyDir`、`maxHistoryJobs`、`historyTtlHours` 可调），超过限制自动清理最旧已结束任务。历史任务的原文/译文页面预览按需重新渲染（不把大图写进历史元数据），可再次下载 PDF / Word / Markdown。
+- **历史管理**：已完成/失败/取消的任务可逐条删除（需二次确认）或“清空已结束记录”（二次确认，不影响运行中和排队任务）。运行中的任务需先取消才能删除。断开/插件重载时尚未完成的任务会保留为明确的“已中断”失败历史，清理未完成的上游临时目录；不会误显示为成功，也不会有缺失产物下载链接。
+- **稳定性与资源**：翻译/排版/Word 导出在独立 Python sidecar 中并行；本地 PDF.js/OCR/预览通过**单个持久化隔离 Node 子进程**串行执行（避免并发原生 canvas/ONNX worker 线程在 Host 内崩溃），所以多任务同时进入翻译/渲染阶段，而本地版面识别短暂排队；`docs`/下载/任务中心操作不阻塞 DSH 主线程。网关端口/任务目录按 job 隔离，取消只终止目标任务的 Python sidecar 与排队状态。
+- **实测**：新增 `scripts/tasks-smoke.mjs`（纳入 `npm test`）：真实 JobManager + mock DSH 模型生成 PDF，验证峰值并行 2、第三个任务排队位置 1；3 个任务均完成并产出 PDF/Word/Markdown；释放 manager 后新 manager 从历史恢复 3 条完成任务，译文文本、下载文件和按需预览均可用；中断的运行中任务在卸载时记录为失败/中断；历史条数上限淘汰最旧目录；运行中拒绝删除（HTTP 409）、取消后可清空历史。连续 4 次压力运行均通过且进程正常退出。
+
+## v2.1.0：尽可能移植原版能力
 
 ### 1. 原版排版引擎与渲染选项
 
@@ -126,6 +135,7 @@ node scripts/setup-upstream.mjs --force       # 清空重建 venv
    - **术语表与高级设置**：术语表 + 上表列出的翻译/精修/排版参数。高级设置会显著改变耗时和模型调用次数；首次建议默认值。
 4. 点击“开始翻译”。界面显示解析版面 → 翻译/Agent → 精修与排版/Word 导出进度；可关闭窗口后台继续。
 5. 完成后并排对照、逐段查看、下载译文 PDF / 版式 Word / 双语 Markdown。结果页徽章显示实际使用的翻译引擎、精修统计与排版引擎。
+6. **多任务**：上传并启动一个任务后，可直接再次打开工作台（或在运行页/标题栏点击“任务中心”）→“新建任务”继续上传另一个 PDF；任务会自动并行/排队。随时打开任务中心点击其他任务查看进度/结果；历史任务在插件重载、DSH 重启后仍可查看与下载。
 
 ![RetainPDF 结果页：原文与译文并排对照](docs/screenshot-2.png)
 
@@ -142,7 +152,7 @@ node scripts/setup-upstream.mjs --force       # 清空重建 venv
 - **输入块适配仍是本地简化版**：OCR/文本层适配层目前只产生 `paragraph` / `heading` 块。因此 `tables=translate`、`toc=agent` 虽已接入原版包与阶段，普通 PDF 若未被标注为原版 `table` / `toc_entry` 结构，表格 Agent / 目录 Agent 不会被触发，表格图片也不会被结构化为可编辑格；这两个开关目前属于“已接线、实验性”，复杂表格/目录的完整上游结构识别尚未移植。
 - **编辑部/精修验证范围**：UI 已暴露 `review_and_fix`、`editorial`、`preparation=editorial` 等全部原版档位并原样传入上游；自动测试与真实 DSH 实测覆盖了 `review_only`、agent 翻译、rpr_fit、Word。更长、多轮编辑部流程未做大规模真实模型质量评估，耗时/token 消耗也更高；目前审校与翻译共用同一个 DSH 模型，没有单独选择 reviewer 模型的 UI。
 - **高级渲染组合**：`rpr_fit` 已实测原生生效；`dual` 等特殊 render_mode、`pdfCompressDpi>0` 的压缩效果、非默认字号/行距/清理策略仅完成参数接线与校验，未逐一做视觉回归。旋转页仍明确拒绝；CropBox 非零原点未旋转页已归一化。
-- **未移植的桌面应用功能**：图书馆/书架/合集、跨设备同步与备份、独立术语库管理/导入导出、可编辑译文与修订历史 UI、多版本对比、渲染后 HTML/Markdown 阅读器与 AI 提问、HTML 导出、水印/压缩独立工具、Rust API/CLI、局域网分享等。插件聚焦“上传 PDF → 原版算法翻译/排版 → PDF/Word/Markdown 下载”。
+- **未移植的桌面应用功能**：图书馆/书架/合集、跨设备同步与备份、独立术语库管理/导入导出、可编辑译文与修订历史 UI、多版本对比、渲染后 HTML/Markdown 阅读器与 AI 提问、HTML 导出、水印/压缩独立工具、Rust API/CLI、局域网分享等。v2.2 已提供本地任务历史中心，但不等同于桌面端带封面/元数据的图书馆或可编辑工作区。
 - **表格/公式输入质量**：扫描质量决定本地 OCR；图片型复杂公式和复杂表格仍受适配层限制。Word 导出保留版式背景图与文本框，公式转原生 OMML 依赖上游 `retainpdf2doc`；若源 OCR 没有公式结构，则无法产生公式对象。
 - **依赖与许可**：运行时依赖 PyMuPDF（AGPL-3.0 / Artifex 商业双许可）；rpr 引擎与上游包 MIT；思源宋体 OFL 1.1；retainpdf2doc vendored VisualTeX 许可见 `THIRD_PARTY_NOTICES.md`。开发依赖 `esbuild`、`fflate`、`@xmldom/xmldom` 仅用于构建 Word bundle，不参与运行时。
 - **模型响应**：网关单次模型调用总超时 240 秒；原版重试/修复仍会生效。Agent 模式通过 OpenAI 文本工具适配，模型需按提示返回 JSON/`@@ 块号` 文本；真实 DSH 模型已验证短文档，长文档可能更慢或触发截断重试。
@@ -158,11 +168,11 @@ cd dsh-RetainPDF
 npm install                               # 依赖 + postinstall 准备 runtime
 npm run setup:upstream                    # 手动准备/检查原版运行时
 npm run check                             # 语法检查（含 src/options.mjs）
-npm test                                  # 详细扩展 smoke（mock DSH llm，无外部网络）
+npm test                                  # 单任务 smoke + 并行/历史 tasks-smoke（mock DSH llm，无外部网络）
 $env:RETAINPDF_TEST_OCR='1'; npm test     # 额外实测 PP-OCRv6
 ```
 
-`npm test` 会实际调用 vendored 原版 legacy + agent 翻译、review_only 精修、原生 rpr_fit、Word 导出；临时目录 `.smoke-*` 测试结束自动清理。重新打包 Word bundle 可在 `vendor/retain-pdf/backend/packages/retainpdf2doc` 执行 `node scripts/build.mjs`（需 devDependencies）。
+`npm test` 会实际调用 vendored 原版 legacy + agent 翻译、review_only 精修、原生 rpr_fit、Word 导出；`scripts/tasks-smoke.mjs` 用临时 `.tasks-smoke-*` 历史目录验证并行队列、持久化重载、历史预览和删除/清空，不触碰用户真实 `runtime/history`。测试结束自动清理临时目录。重新打包 Word bundle 可在 `vendor/retain-pdf/backend/packages/retainpdf2doc` 执行 `node scripts/build.mjs`（需 devDependencies）。
 
 目录结构（v2.1 关键新增粗体说明）：
 
@@ -171,6 +181,7 @@ index.js                     Host 路由/上传/预览/下载（PDF、Markdown�
 client.js                    标题栏入口、高级设置、进度、结果与下载
 src/options.mjs              原版高级选项校验/默认值
 src/jobs.mjs                 队列、进度、结果统计、Word 产物/下载
+scripts/tasks-smoke.mjs      并行调度与持久化历史自动测试
 src/upstream.mjs             适配 normalized document、sidecar 环境/启动
 src/dsh-gateway.mjs          回环 OpenAI-compatible 网关 → DSH llm
 src/pipeline-worker.mjs      文本层/OCR/预览 worker
@@ -185,11 +196,11 @@ scripts/smoke.mjs            扩展自包含 smoke
 docs/                        截图与详情图
 ```
 
-环境变量：`RETAINPDF_OCR_DET_DIR`、`RETAINPDF_OCR_REC_DIR`、`RETAINPDF_PIP_INDEX`、`RETAINPDF_NODE_BIN`（开发时指定 Node/Electron 可执行文件覆盖）；路径覆盖 `RETAINPDF_UPSTREAM_ROOT`、`RETAINPDF_PYTHON`、`RETAINPDF_TYPST_BIN`、`RETAINPDF_TYPST_PACKAGE_CACHE` 仅供开发。
+环境变量：`RETAINPDF_OCR_DET_DIR`、`RETAINPDF_OCR_REC_DIR`、`RETAINPDF_PIP_INDEX`、`RETAINPDF_NODE_BIN`（开发时指定 Node/Electron 可执行文件覆盖）；任务并发/历史：`RETAINPDF_MAX_PARALLEL_JOBS`（1–6，默认 2）、`RETAINPDF_MAX_PENDING_JOBS`（默认 8）、`RETAINPDF_HISTORY_ROOT`；路径覆盖 `RETAINPDF_UPSTREAM_ROOT`、`RETAINPDF_PYTHON`、`RETAINPDF_TYPST_BIN`、`RETAINPDF_TYPST_PACKAGE_CACHE` 仅供开发。
 
 ## English overview
 
-dsh-RetainPDF adds a RetainPDF button to the DSH session header for layout-preserving PDF translation. Drop in a PDF, choose pages (first 3 by default, up to 60 per job, 120 MB max), recognition mode and a chat model already configured in DSH. Scanned pages use local PP-OCRv6. Translation, refinement and rendering execute in a pinned upstream RetainPDF sidecar (`f358e606`, MIT): legacy and Agent engines, fast/scientific modes, pre-translation term/style preparation, context/glossary/memory modes, review-only/review-and-fix/editorial refinement, and the optional translation/table/TOC agent packages. The native upstream `rpr_fit` layout engine is the default renderer, with automatic Typst fallback; both use bundled Source Han Serif SC. The original `layout-docx`/`retainpdf2doc` pipeline exports a layout-preserving Word document alongside the translated PDF and bilingual Markdown. A loopback gateway forwards upstream OpenAI-compatible requests to DSH `ctx.llm.stream` without storing API keys. The Python 3.11 runtime (~150 MB) is provisioned with `uv` on install. Known boundaries: output is Simplified Chinese; the local OCR/text-layer adapter currently emits paragraph/heading blocks only, so table/TOC agents are wired but experimental until richer upstream structure is emitted; desktop-only library, sync, editable revisions/version comparison and reader chat are not ported.
+dsh-RetainPDF adds a RetainPDF button to the DSH session header for layout-preserving PDF translation. Drop in a PDF, choose pages (first 3 by default, up to 60 per job, 120 MB max), recognition mode and a chat model already configured in DSH. Scanned pages use local PP-OCRv6. Translation, refinement and rendering execute in a pinned upstream RetainPDF sidecar (`f358e606`, MIT): legacy and Agent engines, fast/scientific modes, pre-translation term/style preparation, context/glossary/memory modes, review-only/review-and-fix/editorial refinement, and the optional translation/table/TOC agent packages. The native upstream `rpr_fit` layout engine is the default renderer, with automatic Typst fallback; both use bundled Source Han Serif SC. The original `layout-docx`/`retainpdf2doc` pipeline exports a layout-preserving Word document alongside the translated PDF and bilingual Markdown. A loopback gateway forwards upstream OpenAI-compatible requests to DSH `ctx.llm.stream` without storing API keys. The Python 3.11 runtime (~150 MB) is provisioned with `uv` on install. v2.2 adds parallel task scheduling (default 2 concurrently, configurable 1–6; FIFO queue) and a persistent local Task Center: switch between running/queued/historical jobs, inspect live progress, reopen completed results with on-demand previews, and re-download PDF/Word/Markdown after plugin reload or DSH restart. History lives under `runtime/history`, defaults to 50 records / 30 days, and supports per-item delete and clear-finished with confirmation. Known boundaries: output is Simplified Chinese; the local OCR/text-layer adapter currently emits paragraph/heading blocks only, so table/TOC agents are wired but experimental until richer upstream structure is emitted; desktop-only library collections, sync, editable revisions/version comparison and reader chat are not ported.
 
 ## License
 

@@ -12,7 +12,7 @@ import { listConfiguredModels } from './src/translator.mjs';
 
 export const name = 'dsh-retainpdf';
 export const inject = [];
-export const VERSION = '2.1.0';
+export const VERSION = '2.2.0';
 export const ROUTE_PREFIX = '/plugins/dsh-retainpdf';
 const MAX_UPLOAD_BYTES = 120 * 1024 * 1024;
 const ENVELOPE_TYPE = 'application/vnd.dsh-retainpdf.job+pdf';
@@ -134,6 +134,7 @@ export function apply(ctx, config = {}) {
 
     register('/job', 'GET', async (req, res, url) => {
       const id = url.searchParams.get('id');
+      await manager.ready;
       const job = manager.jobs.get(id);
       if (!job) return sendError(res, 404, 'Job not found or expired.', 'not-found');
       if (url.searchParams.get('include') === 'result') {
@@ -143,10 +144,43 @@ export function apply(ctx, config = {}) {
       sendJson(res, 200, { ok: true, job: manager.publicJob(job) });
     }, 'job status');
 
+    register('/history', 'GET', async (req, res) => {
+      const jobs = await manager.listJobs();
+      const activeCount = jobs.filter((job) => !['queued', 'done', 'error', 'cancelled'].includes(job.status)).length;
+      const queuedCount = jobs.filter((job) => job.status === 'queued').length;
+      const historyCount = jobs.filter((job) => ['done', 'error', 'cancelled'].includes(job.status)).length;
+      sendJson(res, 200, {
+        ok: true, jobs, activeCount, queuedCount, historyCount,
+        limits: {
+          maxParallelJobs: manager.maxParallelJobs,
+          maxUnfinishedJobs: manager.maxUnfinishedJobs,
+          maxHistoryJobs: manager.maxHistoryJobs,
+          historyTtlDays: Math.round(manager.historyTtlMs / 86400000),
+        },
+      });
+    }, 'job history');
+
+    register('/delete', 'POST', async (req, res, url) => {
+      const id = url.searchParams.get('id');
+      if (!id) return sendError(res, 400, 'Missing job id.', 'missing-id');
+      try {
+        const deleted = await manager.deleteJob(id);
+        if (!deleted) return sendError(res, 404, 'Job not found.', 'not-found');
+        sendJson(res, 200, { ok: true, deleted: true });
+      } catch (error) {
+        sendError(res, error.status || 500, error.message || 'Delete failed.', error.code || 'delete-failed');
+      }
+    }, 'delete job history');
+
+    register('/clear-history', 'POST', async (req, res) => {
+      const removed = await manager.clearHistory();
+      sendJson(res, 200, { ok: true, removed });
+    }, 'clear finished job history');
+
     register('/cancel', 'POST', async (req, res, url) => {
       const id = url.searchParams.get('id');
       if (!id) return sendError(res, 400, 'Missing job id.', 'missing-id');
-      const cancelled = manager.cancel(id);
+      const cancelled = await manager.cancel(id);
       sendJson(res, 200, { ok: true, cancelled });
     }, 'cancel job');
 

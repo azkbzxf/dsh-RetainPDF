@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "RetainPDF document translation",
-    "description": "Click RetainPDF in the session header and drop in a PDF to translate it with models already configured in DSH without storing API keys; local PP-OCRv6 recognizes scanned pages. Pinned upstream RetainPDF algorithms (MIT) provide fast/scientific modes, term/style preparation, context/glossary/memory injection, Legacy and Agent translation, review/fix/editorial refinement, the native rpr_fit layout engine with Typst fallback, image compression and other render options. Download the translated PDF, layout-preserving Word document and bilingual Markdown. Installation provisions Python 3.11 with uv and bundles the upstream rpr engine (about 160–260 MB).",
+    "description": "Click RetainPDF in the session header and drop in a PDF to translate it with models already configured in DSH without storing API keys; local PP-OCRv6 recognizes scanned pages. Pinned upstream RetainPDF algorithms (MIT) provide Legacy/Agent translation, fast/scientific modes, term/style preparation, review/editorial refinement, the native rpr_fit engine with Typst fallback, Word export and bilingual Markdown. A parallel task scheduler runs multiple PDF jobs at once with queuing/cancel, while a persistent local Task Center lets you switch between progress and results and reopen, preview or download completed tasks after restart (default 2 parallel jobs, 50 history records; delete one or clear finished history). Installation provisions Python 3.11 with uv and bundles the rpr engine (about 160–260 MB).",
     "detail": "docs/DETAIL.md"
   }
 }

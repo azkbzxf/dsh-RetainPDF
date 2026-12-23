@@ -318,7 +318,7 @@ try {
       (error) => error.code === 'UNSUPPORTED_PAGE_GEOMETRY',
     );
   } finally {
-    await worker.terminate();
+    await worker.close();
   }
 
   // 5. Optional local PP-OCRv6 inference ------------------------------------
@@ -345,7 +345,7 @@ try {
       assert.equal(ocrLayout.usedOcr, true);
       assert.ok(ocrLayout.blocks.length > 0, 'force OCR should find text on the generated page');
     } finally {
-      await worker.terminate();
+    await worker.close();
     }
     console.log('OCR check ok: force OCR returned text blocks.');
   } else {

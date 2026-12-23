@@ -179,6 +179,52 @@ window.__ModuleLoader__.load({
         'result.refineInfo': '精修 · 审校 {reviewed} 块 · 发现 {findings} · 修正 {applied}',
         'result.refineMissing': '已请求精修（{mode}），报告未生成',
         'result.renderInfo': '排版 {engine}',
+        'tasks.open': '任务中心与历史',
+        'tasks.title': '任务中心',
+        'tasks.eyebrow': '并行处理 · 本地历史',
+        'tasks.subtitle': '同时运行多个 PDF 任务，等待队列自动接续。所有任务都保存在本机历史中，随时切换查看进度、结果与下载。',
+        'tasks.setupSummary': '进行中 {active} · 任务共 {total}',
+        'tasks.viewAll': '查看任务中心',
+        'tasks.refresh': '刷新',
+        'tasks.clear': '清空已结束记录',
+        'tasks.runningNow': '运行中 · 并发上限 {max}',
+        'tasks.queuedNow': '排队中',
+        'tasks.doneNow': '已完成',
+        'tasks.capacityNote': '最多同时运行 {max} 个任务 · 最多 {queueMax} 个任务运行或排队',
+        'tasks.filter.all': '全部',
+        'tasks.filter.active': '进行中',
+        'tasks.filter.done': '已完成',
+        'tasks.filter.failed': '未完成',
+        'tasks.loadFailed': '无法读取该任务，请刷新任务列表后重试。',
+        'tasks.refreshFailed': '任务列表刷新失败：{msg}',
+        'tasks.clearConfirmTitle': '清空已结束的历史任务？',
+        'tasks.clearConfirmBody': '将删除 {count} 条已完成、失败或已取消的任务记录及其本地译文产物；运行中和排队中的任务不受影响。此操作不可撤销。',
+        'tasks.keep': '保留',
+        'tasks.clearConfirm': '确认清空',
+        'tasks.clearing': '清空中…',
+        'tasks.status.queued': '排队中',
+        'tasks.status.extracting': '解析版面',
+        'tasks.status.translating': '翻译中',
+        'tasks.status.rendering': '精修与排版',
+        'tasks.status.done': '已完成',
+        'tasks.status.error': '失败',
+        'tasks.status.cancelled': '已取消',
+        'tasks.emptyTitle': '还没有任务记录',
+        'tasks.emptyBody': '上传一个 PDF 开始翻译。任务会并行调度，完成后可在这里回看历史结果并再次下载。',
+        'tasks.emptyFilterTitle': '这个分类下暂无任务',
+        'tasks.emptyFilterBody': '切换到“全部”查看其他状态的任务。',
+        'tasks.emptyAction': '开始第一个任务',
+        'tasks.pages': '页码 {pages}',
+        'tasks.viewProgress': '查看进度',
+        'tasks.viewResult': '查看结果',
+        'tasks.viewDetail': '查看详情',
+        'tasks.delete': '删除历史任务',
+        'tasks.queuePosition': '当前排在第 {pos} 位；有任务结束或取消后会自动开始。',
+        'tasks.deleteConfirmTitle': '删除历史任务？',
+        'tasks.deleteConfirm': '确认删除“{name}”及其本地产物',
+        'tasks.retention': '历史仅保存在本机：保留最近 {limit} 条、最多 {days} 天。可删除单条，或一键清空已结束记录；卸载插件不会删除历史。',
+        'tasks.otherActive': '另有 {count} 个并行任务',
+        'tasks.activeCount': '{count} 个运行中或排队',
         'result.warnings': '{count} 条提醒',
         'result.warningHint': '部分内容可能未被模型正确翻译、页面没有检测到文本，或译文过长被截断；未翻译的块保留原文。请对照原文核对。',
         'result.viewerSource': '原文',
@@ -368,6 +414,52 @@ window.__ModuleLoader__.load({
         'result.refineInfo': 'Refine · reviewed {reviewed} · findings {findings} · fixed {applied}',
         'result.refineMissing': 'Refinement requested ({mode}) but no report was produced',
         'result.renderInfo': 'Layout {engine}',
+        'tasks.open': 'Task center & history',
+        'tasks.title': 'Task center',
+        'tasks.eyebrow': 'Parallel jobs · Local history',
+        'tasks.subtitle': 'Run several PDF jobs at once while queued work starts automatically. Every task stays in local history so you can switch back to progress, results and downloads.',
+        'tasks.setupSummary': '{active} active · {total} tasks',
+        'tasks.viewAll': 'Open task center',
+        'tasks.refresh': 'Refresh',
+        'tasks.clear': 'Clear finished history',
+        'tasks.runningNow': 'running · limit {max}',
+        'tasks.queuedNow': 'queued',
+        'tasks.doneNow': 'completed',
+        'tasks.capacityNote': 'Up to {max} jobs run in parallel · up to {queueMax} running or queued jobs',
+        'tasks.filter.all': 'All',
+        'tasks.filter.active': 'Active',
+        'tasks.filter.done': 'Completed',
+        'tasks.filter.failed': 'Unfinished',
+        'tasks.loadFailed': 'Could not load this task. Refresh the task list and try again.',
+        'tasks.refreshFailed': 'Could not refresh tasks: {msg}',
+        'tasks.clearConfirmTitle': 'Clear finished history?',
+        'tasks.clearConfirmBody': 'This permanently deletes {count} completed, failed or cancelled records and their local output files. Active and queued jobs are not affected.',
+        'tasks.keep': 'Keep',
+        'tasks.clearConfirm': 'Clear history',
+        'tasks.clearing': 'Clearing…',
+        'tasks.status.queued': 'Queued',
+        'tasks.status.extracting': 'Analyzing layout',
+        'tasks.status.translating': 'Translating',
+        'tasks.status.rendering': 'Refining & rendering',
+        'tasks.status.done': 'Completed',
+        'tasks.status.error': 'Failed',
+        'tasks.status.cancelled': 'Cancelled',
+        'tasks.emptyTitle': 'No tasks yet',
+        'tasks.emptyBody': 'Upload a PDF to start translating. Jobs are scheduled in parallel, and completed results can be reopened and downloaded from this history.',
+        'tasks.emptyFilterTitle': 'Nothing in this filter',
+        'tasks.emptyFilterBody': 'Switch to “All” to see tasks in other states.',
+        'tasks.emptyAction': 'Start your first task',
+        'tasks.pages': 'Pages {pages}',
+        'tasks.viewProgress': 'View progress',
+        'tasks.viewResult': 'View result',
+        'tasks.viewDetail': 'View details',
+        'tasks.delete': 'Delete history item',
+        'tasks.queuePosition': 'Queue position {pos}. It starts automatically when a running job finishes or is cancelled.',
+        'tasks.deleteConfirmTitle': 'Delete this history item?',
+        'tasks.deleteConfirm': 'Delete “{name}” and its local outputs',
+        'tasks.retention': 'History stays on this device: keep the latest {limit} records for up to {days} days. Delete individual items or clear finished history at any time; uninstalling the plugin keeps history.',
+        'tasks.otherActive': '{count} more parallel job(s)',
+        'tasks.activeCount': '{count} running or queued',
         'result.warnings': '{count} notices',
         'result.warningHint': 'Some content may not have been translated correctly, a page may have had no detected text, or a long translation may have been shortened. Untranslated blocks keep their source text. Compare them with the original.',
         'result.viewerSource': 'Original',
@@ -435,6 +527,7 @@ window.__ModuleLoader__.load({
     let uploadController = null;
     const store = {
       state: freshState(),
+      taskState: { jobs: [], limits: null, loaded: false, error: null, filter: 'all', actionId: null, actionError: null },
       sessionStates: new Map(),
       listeners: new Set(),
       set(patch) {
@@ -460,11 +553,15 @@ window.__ModuleLoader__.load({
         this.listeners.add(fn);
         return () => this.listeners.delete(fn);
       },
+      setTasks(patch) {
+        this.taskState = { ...this.taskState, ...patch };
+        for (const fn of [...this.listeners]) fn();
+      },
     };
     function useStore() {
       const [, force] = useReducer((x) => x + 1, 0);
       useEffect(() => store.subscribe(force), []);
-      return store.state;
+      return { ...store.state, taskState: store.taskState };
     }
     function setOption(key, value) {
       store.set({ options: { ...store.state.options, [key]: value } });
@@ -500,6 +597,7 @@ window.__ModuleLoader__.load({
       return `${Math.floor(sec / 60)}m ${sec % 60}s`;
     }
     function isTerminal(status) { return status === 'done' || status === 'error' || status === 'cancelled'; }
+    function isActiveStatus(status) { return !isTerminal(status); }
 
     // ----------------------------------------------------------------- icons --
     // Original RetainPDF brand mark (folded page + R + reading lines), adapted
@@ -538,6 +636,8 @@ window.__ModuleLoader__.load({
       if (name === 'scan') return h('svg', common, h('path', { d: 'M4 8V5.2A1.2 1.2 0 0 1 5.2 4H8M16 4h2.8A1.2 1.2 0 0 1 20 5.2V8M20 16v2.8a1.2 1.2 0 0 1-1.2 1.2H16M8 20H5.2A1.2 1.2 0 0 1 4 18.8V16' }), h('path', { d: 'M7 12h10' }));
       if (name === 'type') return h('svg', common, h('path', { d: 'M5 6h14M12 6v13M8.5 19h7' }));
       if (name === 'chevron') return h('svg', common, h('path', { d: 'm6 9 6 6 6-6' }));
+      if (name === 'history') return h('svg', common, h('path', { d: 'M3.5 12a8.5 8.5 0 1 0 2.3-5.8L3.5 8.4' }), h('path', { d: 'M3.5 4v4.4H8' }), h('path', { d: 'M12 7.5V12l3 1.8' }));
+      if (name === 'trash') return h('svg', common, h('path', { d: 'M4 7h16M9 7V4.5h6V7M6.5 7l.8 12.1A1.4 1.4 0 0 0 8.7 20.5h6.6a1.4 1.4 0 0 0 1.4-1.4L17.5 7M10 11v5.5M14 11v5.5' }));
       if (name === 'text') return h('svg', common, h('path', { d: 'M5 5h14M5 10h14M5 15h9M5 20h11' }));
       if (name === 'shield') return h('svg', common, h('path', { d: 'M12 3 4.5 6v5.5c0 4.7 3.2 7.9 7.5 9.5 4.3-1.6 7.5-4.8 7.5-9.5V6L12 3Z' }), h('path', { d: 'm8.6 12 2.4 2.4 4.4-4.5' }));
       return h('svg', common, h('circle', { cx: 12, cy: 12, r: 8 }));
@@ -550,12 +650,13 @@ window.__ModuleLoader__.load({
       const open = () => {
         store.openFor(props.sessionId || store.state.sessionId);
       };
+      const hasActive = (state.taskState?.jobs || []).some((job) => ['queued', 'extracting', 'translating', 'rendering'].includes(job.status));
       return h('button', {
         type: 'button', className: 'rp-launcher', onClick: open, title: t('launcher.title'), 'aria-label': t('launcher.aria'), 'aria-haspopup': 'dialog', 'aria-expanded': state.open ? 'true' : 'false',
       },
         h('span', { className: 'rp-launcher-icon' },
           h(LogoMark, { size: 26 }),
-          state.phase === 'running' && state.jobId ? h('span', { className: 'rp-launcher-live', 'aria-hidden': true }) : null,
+          (hasActive || (state.phase === 'running' && state.jobId)) ? h('span', { className: 'rp-launcher-live', 'aria-hidden': true }) : null,
         ),
       );
     }
@@ -651,7 +752,13 @@ window.__ModuleLoader__.load({
       };
       const ocrReady = health?.ocr?.detReady && health?.ocr?.recReady;
       const modelsReady = modelsList.length > 0;
+      const taskJobs = state.taskState?.jobs || [];
+      const activeTaskCount = taskJobs.filter((j) => ['queued', 'extracting', 'translating', 'rendering'].includes(j.status)).length;
       return h('div', { className: 'rp-setup-scroll' },
+        taskJobs.length ? h('div', { className: 'rp-setup-taskbar' },
+          h('span', { className: 'rp-setup-taskinfo' }, h(Icon, { name: 'history', size: 14 }), t('tasks.setupSummary', { active: activeTaskCount, total: taskJobs.length })),
+          h('button', { type: 'button', className: 'rp-btn rp-btn-ghost rp-btn-small', onClick: () => store.set({ phase: 'tasks' }) }, t('tasks.viewAll'), h(Icon, { name: 'arrow', size: 13 })),
+        ) : null,
         h('div', { className: 'rp-hero' },
           h('div', { className: 'rp-hero-copy' },
             h('div', { className: 'rp-eyebrow' }, t('hero.eyebrow')),
@@ -822,6 +929,7 @@ window.__ModuleLoader__.load({
       const stageRank = { queued: -1, extracting: 0, translating: 1, rendering: 2, done: 3 }[stage] ?? 0;
       const heading = stage === 'translating' ? t('progress.translating') : stage === 'rendering' ? t('progress.rendering') : stage === 'queued' ? t('progress.queued') : stage === 'done' ? t('progress.done') : t('progress.extracting');
       const selection = job.selection || {};
+      const otherActive = (state.taskState?.jobs || []).filter((j) => j.id !== job.id && isActiveStatus(j.status)).length;
       const cancel = async () => {
         if (!state.jobId || state.cancelling) return;
         store.set({ cancelling: true, cancelError: null });
@@ -869,7 +977,10 @@ window.__ModuleLoader__.load({
           state.cancelError ? h('div', { className: 'rp-inline-error', role: 'alert' }, h(Icon, { name: 'alert', size: 15 }), h('span', null, state.cancelError)) : null,
           h('div', { className: 'rp-running-foot' },
             h('span', { className: 'rp-running-hint' }, t('progress.closeHint')),
-            h('button', { type: 'button', className: 'rp-btn rp-btn-ghost rp-danger-text', onClick: cancel, disabled: state.cancelling }, h(Icon, { name: 'stop', size: 14 }), state.cancelling ? t('btn.cancelling') : t('btn.cancel')),
+            h('div', { className: 'rp-running-actions' },
+              otherActive ? h('button', { type: 'button', className: 'rp-btn rp-btn-ghost rp-btn-small', onClick: () => store.set({ phase: 'tasks' }) }, h(Icon, { name: 'history', size: 14 }), t('tasks.otherActive', { count: otherActive })) : null,
+              h('button', { type: 'button', className: 'rp-btn rp-btn-ghost rp-danger-text', onClick: cancel, disabled: state.cancelling }, h(Icon, { name: 'stop', size: 14 }), state.cancelling ? t('btn.cancelling') : t('btn.cancel')),
+            ),
           ),
         ),
       );
@@ -918,7 +1029,7 @@ window.__ModuleLoader__.load({
    h('div', { className: 'rp-result-actions' },
    h('button', { type: 'button', className: 'rp-btn rp-btn-ghost rp-btn-small', onClick: () => store.set({ phase: 'setup', jobId: null, job: null, result: null, error: null }) }, t('btn.newTask')),
    result.downloads.word ? h('a', { className: 'rp-btn rp-btn-outline rp-btn-small', href: result.downloads.word, download: '' }, h(Icon, { name: 'download', size: 15 }), t('btn.downloadWord')) : null,
-   h('a', { className: 'rp-btn rp-btn-outline rp-btn-small', href: result.downloads.markdown, download: '' }, h(Icon, { name: 'download', size: 15 }), t('btn.downloadMd')),
+   result.downloads.markdown ? h('a', { className: 'rp-btn rp-btn-outline rp-btn-small', href: result.downloads.markdown, download: '' }, h(Icon, { name: 'download', size: 15 }), t('btn.downloadMd')) : null,
             h('a', { className: 'rp-btn rp-btn-primary rp-btn-small', href: result.downloads.pdf, download: '' }, h(Icon, { name: 'download', size: 15 }), t('btn.downloadPdf')),
           ),
         ),
@@ -980,6 +1091,168 @@ window.__ModuleLoader__.load({
       );
     }
 
+    // ------------------------------------------------------------ task center --
+    function formatTaskTime(ts) {
+      if (!Number.isFinite(ts)) return '';
+      try {
+        const lang = (typeof document !== 'undefined' && document.documentElement.lang || '').toLowerCase();
+        return new Intl.DateTimeFormat(lang.startsWith('en') ? 'en-US' : 'zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ts));
+      } catch { return new Date(ts).toLocaleString(); }
+    }
+
+    function TaskCenterView({ t, refreshTasks }) {
+      const state = useStore();
+      const ts = state.taskState || {};
+      const jobs = ts.jobs || [];
+      const limits = ts.limits || {};
+      const filter = ts.filter || 'all';
+      const [confirmClear, setConfirmClear] = useState(false);
+      const [confirmId, setConfirmId] = useState(null);
+      const busy = Boolean(ts.actionId);
+      const runningCount = jobs.filter((j) => ['extracting', 'translating', 'rendering'].includes(j.status)).length;
+      const queuedCount = jobs.filter((j) => j.status === 'queued').length;
+      const activeCount = runningCount + queuedCount;
+      const doneCount = jobs.filter((j) => j.status === 'done').length;
+      const failedCount = jobs.filter((j) => j.status === 'error' || j.status === 'cancelled').length;
+      const counts = { all: jobs.length, active: activeCount, done: doneCount, failed: failedCount };
+      const filters = [['all', 'tasks.filter.all'], ['active', 'tasks.filter.active'], ['done', 'tasks.filter.done'], ['failed', 'tasks.filter.failed']];
+      const visible = jobs.filter((job) => {
+        if (filter === 'active') return isActiveStatus(job.status);
+        if (filter === 'done') return job.status === 'done';
+        if (filter === 'failed') return job.status === 'error' || job.status === 'cancelled';
+        return true;
+      });
+      const doAction = async (id, task) => {
+        if (busy) return;
+        store.setTasks({ actionId: id, actionError: null });
+        try {
+          await task();
+          if (refreshTasks) await refreshTasks();
+        } catch (error) {
+          store.setTasks({ actionError: error?.message || String(error) });
+        } finally {
+          store.setTasks({ actionId: null });
+        }
+      };
+      const openTask = (id) => doAction(id, async () => {
+        const data = await apiGet(`/job?id=${encodeURIComponent(id)}&include=result`);
+        const job = data.job;
+        if (!job) throw new Error(t('tasks.loadFailed'));
+        if (job.status === 'done') {
+          const pages = job.pages || [];
+          store.set({ phase: 'done', jobId: job.id, job, result: job, error: null, selectedPage: pages[0]?.pageNumber, viewMode: 'side', file: null, cancelling: false, cancelError: null });
+        } else if (job.status === 'error' || job.status === 'cancelled') {
+          store.set({ phase: job.status, jobId: job.id, job, result: null, error: job.error || null, cancelling: false, cancelError: null });
+        } else {
+          store.set({ phase: 'running', jobId: job.id, job, result: null, error: null, cancelling: false, cancelError: null });
+        }
+      });
+      const cancelTask = (id) => doAction(id, async () => { await apiPost(`/cancel?id=${encodeURIComponent(id)}`); });
+      const deleteTask = (id) => doAction(id, async () => { await apiPost(`/delete?id=${encodeURIComponent(id)}`); setConfirmId(null); });
+      const clearHistory = () => doAction('clear', async () => { await apiPost('/clear-history'); setConfirmClear(false); });
+      const newTask = () => store.set({ phase: 'setup', jobId: null, job: null, result: null, error: null, cancelling: false, cancelError: null });
+      return h('div', { className: 'rp-tasks-view' },
+        h('div', { className: 'rp-tasks-top' },
+          h('div', null,
+            h('div', { className: 'rp-tasks-eyebrow' }, h(Icon, { name: 'history', size: 14 }), t('tasks.eyebrow')),
+            h('h2', { className: 'rp-tasks-heading' }, t('tasks.title')),
+            h('p', { className: 'rp-tasks-sub' }, t('tasks.subtitle')),
+          ),
+          h('div', { className: 'rp-tasks-top-actions' },
+            h('button', { type: 'button', className: 'rp-btn rp-btn-ghost rp-btn-small', disabled: busy || ts.loading, onClick: () => refreshTasks && refreshTasks(), title: t('tasks.refresh') }, h(Icon, { name: 'refresh', size: 14 }), t('tasks.refresh')),
+            h('button', { type: 'button', className: 'rp-btn rp-btn-ghost rp-btn-small rp-danger-text', disabled: busy || doneCount + failedCount === 0, onClick: () => { setConfirmClear(true); setConfirmId(null); } }, h(Icon, { name: 'trash', size: 14 }), t('tasks.clear')),
+            h('button', { type: 'button', className: 'rp-btn rp-btn-primary rp-btn-small', disabled: busy, onClick: newTask }, h(Icon, { name: 'sparkles', size: 14 }), t('btn.newTask')),
+          ),
+        ),
+        h('div', { className: 'rp-tasks-capacity' },
+          h('div', { className: 'rp-capacity-pill is-running' }, h(Icon, { name: 'layers', size: 14 }), h('strong', null, runningCount), h('span', null, t('tasks.runningNow', { max: limits.maxParallelJobs || 2 }))),
+          h('div', { className: 'rp-capacity-pill is-queued' }, h(Icon, { name: 'history', size: 14 }), h('strong', null, queuedCount), h('span', null, t('tasks.queuedNow'))),
+          h('div', { className: 'rp-capacity-pill is-done' }, h(Icon, { name: 'check', size: 14 }), h('strong', null, doneCount), h('span', null, t('tasks.doneNow'))),
+          h('div', { className: 'rp-capacity-note' }, t('tasks.capacityNote', { max: limits.maxParallelJobs || 2, queueMax: limits.maxUnfinishedJobs || 8 })),
+        ),
+        h('div', { className: 'rp-tasks-tabs', role: 'tablist', 'aria-label': t('tasks.title') },
+          filters.map(([value, labelKey]) => h('button', {
+            key: value, type: 'button', role: 'tab', 'aria-selected': filter === value ? 'true' : 'false',
+            className: `rp-tasks-tab${filter === value ? ' is-active' : ''}`, onClick: () => { store.setTasks({ filter: value, actionError: null }); setConfirmId(null); },
+          }, t(labelKey), h('span', { className: 'rp-tasks-tab-count' }, counts[value]))),
+        ),
+        ts.error ? h('div', { className: 'rp-inline-error', role: 'alert' }, h(Icon, { name: 'alert', size: 15 }), h('span', null, t('tasks.refreshFailed', { msg: ts.error }))) : null,
+        ts.actionError ? h('div', { className: 'rp-inline-error', role: 'alert' }, h(Icon, { name: 'alert', size: 15 }), h('span', null, ts.actionError)) : null,
+        confirmClear ? h('div', { className: 'rp-tasks-confirm-banner', role: 'alertdialog', 'aria-label': t('tasks.clearConfirmTitle') },
+          h('div', null, h('strong', null, t('tasks.clearConfirmTitle')), h('p', null, t('tasks.clearConfirmBody', { count: doneCount + failedCount }))),
+          h('div', { className: 'rp-tasks-confirm-actions' },
+            h('button', { type: 'button', className: 'rp-btn rp-btn-ghost rp-btn-small', disabled: busy, onClick: () => setConfirmClear(false) }, t('tasks.keep')),
+            h('button', { type: 'button', className: 'rp-btn rp-btn-danger rp-btn-small', disabled: busy, onClick: clearHistory }, busy ? t('tasks.clearing') : t('tasks.clearConfirm')),
+          ),
+        ) : null,
+        h('div', { className: 'rp-tasks-list' },
+          !ts.loaded && jobs.length === 0 ? h('div', { className: 'rp-tasks-empty' }, h('span', { className: 'rp-spinner' }), h('span', null, t('status.connecting'))) : null,
+          ts.loaded && visible.length === 0 ? h('div', { className: 'rp-tasks-empty' },
+            h('div', { className: 'rp-tasks-empty-icon' }, h(Icon, { name: filter === 'active' ? 'layers' : 'history', size: 26 })),
+            h('h3', null, jobs.length === 0 ? t('tasks.emptyTitle') : t('tasks.emptyFilterTitle')),
+            h('p', null, jobs.length === 0 ? t('tasks.emptyBody') : t('tasks.emptyFilterBody')),
+            jobs.length === 0 ? h('button', { type: 'button', className: 'rp-btn rp-btn-primary rp-btn-small', onClick: newTask }, h(Icon, { name: 'upload', size: 14 }), t('tasks.emptyAction')) : null,
+          ) : null,
+          visible.map((job) => {
+            const active = isActiveStatus(job.status);
+            const progress = job.progress || {};
+            const pct = Math.max(0, Math.min(100, Number(progress.overall) || 0));
+            const stats = job.stats || {};
+            const selection = job.selection || {};
+            const modelText = selection.provider && selection.model ? `${selection.provider}/${selection.model}` : '';
+            const downloading = ts.actionId === job.id;
+            const statusLabel = t(`tasks.status.${job.status}`);
+            return h('article', { key: job.id, className: `rp-task-card is-${job.status}`, 'aria-label': `${job.filename} · ${statusLabel}` },
+              h('div', { className: 'rp-task-head' },
+                h('div', { className: 'rp-task-icon' }, h(Icon, { name: job.status === 'done' ? 'check' : job.status === 'error' ? 'alert' : job.status === 'cancelled' ? 'stop' : 'file', size: 22 })),
+                h('div', { className: 'rp-task-copy' },
+                  h('div', { className: 'rp-task-name-row' },
+                    h('div', { className: 'rp-task-name', title: job.filename }, job.filename),
+                    h('span', { className: `rp-task-badge is-${job.status}` }, ['extracting', 'translating', 'rendering'].includes(job.status) ? h('span', { className: 'rp-spinner rp-spinner-tiny' }) : null, statusLabel),
+                  ),
+                  h('div', { className: 'rp-task-meta' },
+                    h('span', null, h(Icon, { name: 'history', size: 12 }), formatTaskTime(job.createdAt)),
+                    modelText ? h('span', { title: modelText }, h(Icon, { name: 'sparkles', size: 12 }), modelText) : null,
+                    job.pagesRequested ? h('span', null, t('tasks.pages', { pages: job.pagesRequested })) : null,
+                  ),
+                ),
+                h('div', { className: 'rp-task-buttons' },
+                  h('button', { type: 'button', className: 'rp-btn rp-btn-outline rp-btn-small', disabled: busy, onClick: () => openTask(job.id) }, downloading ? h('span', { className: 'rp-spinner rp-spinner-tiny' }) : h(Icon, { name: active ? 'arrow' : 'file', size: 14 }), active ? t('tasks.viewProgress') : job.status === 'done' ? t('tasks.viewResult') : t('tasks.viewDetail')),
+                  active ? h('button', { type: 'button', className: 'rp-btn rp-btn-ghost rp-btn-small rp-danger-text', disabled: busy || downloading, onClick: () => cancelTask(job.id) }, h(Icon, { name: 'stop', size: 13 }), t('btn.cancel')) : h('button', { type: 'button', className: 'rp-icon-only-btn', disabled: busy, onClick: () => { setConfirmId(job.id); setConfirmClear(false); }, title: t('tasks.delete'), 'aria-label': t('tasks.delete') }, h(Icon, { name: 'trash', size: 15 })),
+                ),
+              ),
+              active ? h('div', { className: 'rp-task-progress' },
+                h('div', { className: 'rp-task-progress-head' }, h('span', null, progress.message || statusLabel), h('strong', null, `${pct}%`)),
+                h('div', { className: 'rp-task-progress-track', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct }, h('div', { className: 'rp-task-progress-fill', style: { width: `${pct}%` } })),
+                job.queuePosition ? h('div', { className: 'rp-task-queue-note' }, t('tasks.queuePosition', { pos: job.queuePosition })) : null,
+              ) : null,
+              job.status === 'done' ? h('div', { className: 'rp-task-result' },
+                h('div', { className: 'rp-task-result-stats' },
+                  h('span', null, t('result.pagesStat', { pages: stats.pages ?? (job.progress?.totalPages || 0) })),
+                  h('span', null, t('result.blocksStat', { blocks: stats.translatedBlocks ?? stats.totalBlocks ?? 0 })),
+                  stats.elapsedMs !== undefined ? h('span', null, t('result.timeStat', { time: formatDuration(stats.elapsedMs) })) : null,
+                ),
+                h('div', { className: 'rp-task-downloads' },
+                  h('a', { className: 'rp-btn rp-btn-ghost rp-btn-small', href: `${API}/file?job=${encodeURIComponent(job.id)}&kind=pdf`, download: '' }, h(Icon, { name: 'download', size: 13 }), 'PDF'),
+                  stats.hasWord ? h('a', { className: 'rp-btn rp-btn-ghost rp-btn-small', href: `${API}/file?job=${encodeURIComponent(job.id)}&kind=word`, download: '' }, h(Icon, { name: 'download', size: 13 }), 'Word') : null,
+                  h('a', { className: 'rp-btn rp-btn-ghost rp-btn-small', href: `${API}/file?job=${encodeURIComponent(job.id)}&kind=markdown`, download: '' }, h(Icon, { name: 'download', size: 13 }), 'Markdown'),
+                ),
+              ) : null,
+              job.status === 'error' || job.status === 'cancelled' ? h('div', { className: 'rp-task-error' }, h(Icon, { name: job.status === 'cancelled' ? 'stop' : 'alert', size: 14 }), h('span', null, job.error || t('cancel.message'))) : null,
+              confirmId === job.id ? h('div', { className: 'rp-task-delete-confirm', role: 'alertdialog', 'aria-label': t('tasks.deleteConfirmTitle') },
+                h('span', null, t('tasks.deleteConfirm', { name: job.filename })),
+                h('div', { className: 'rp-tasks-confirm-actions' },
+                  h('button', { type: 'button', className: 'rp-btn rp-btn-ghost rp-btn-small', disabled: busy, onClick: () => setConfirmId(null) }, t('tasks.keep')),
+                  h('button', { type: 'button', className: 'rp-btn rp-btn-danger rp-btn-small', disabled: busy, onClick: () => deleteTask(job.id) }, t('tasks.deleteConfirm')),
+                ),
+              ) : null,
+            );
+          }),
+        ),
+        h('div', { className: 'rp-tasks-foot' }, h(Icon, { name: 'shield', size: 14 }), h('span', null, t('tasks.retention', { limit: limits.maxHistoryJobs || 50, days: limits.historyTtlDays || 30 }))),
+      );
+    }
+
     // -------------------------------------------------------------- workspace --
     function Workspace(props) {
       const state = useStore();
@@ -993,6 +1266,14 @@ window.__ModuleLoader__.load({
       const [infoError, setInfoError] = useState(null);
       const [pollError, setPollError] = useState(null);
       const [reloadTick, setReloadTick] = useState(0);
+      const refreshTasks = useCallback(async () => {
+        try {
+          const data = await apiGet('/history');
+          store.setTasks({ jobs: data.jobs || [], limits: data.limits || null, loaded: true, error: null });
+        } catch (error) {
+          store.setTasks({ loaded: true, error: error?.message || String(error) });
+        }
+      }, []);
       const close = useCallback(() => {
         if (uploadController) { uploadController.abort(); uploadController = null; }
         store.set({ open: false, uploading: false });
@@ -1034,6 +1315,21 @@ window.__ModuleLoader__.load({
         if (!state.open) return undefined;
         return loadInfo();
       }, [state.open, reloadTick, loadInfo]);
+
+      // Task center list is shared by the whole workspace and refreshed while
+      // the workbench is open, including while viewing a result/history task.
+      useEffect(() => {
+        if (!state.open) return undefined;
+        let stopped = false;
+        let timer = null;
+        const tick = async () => {
+          if (stopped) return;
+          await refreshTasks();
+          if (!stopped) timer = setTimeout(tick, 1500);
+        };
+        timer = setTimeout(tick, 200);
+        return () => { stopped = true; clearTimeout(timer); };
+      }, [state.open, refreshTasks]);
 
       useEffect(() => {
         if (!state.open) return undefined;
@@ -1094,7 +1390,10 @@ window.__ModuleLoader__.load({
       if (!state.open) return null;
       const ocrReady = health?.ocr?.detReady && health?.ocr?.recReady;
       const modelCount = models?.models?.length || 0;
-      const content = state.phase === 'running' ? h(RunningView, { t, state })
+      const taskJobs = state.taskState?.jobs || [];
+      const activeTaskCount = taskJobs.filter((job) => isActiveStatus(job.status)).length;
+      const content = state.phase === 'tasks' ? h(TaskCenterView, { t, refreshTasks })
+        : state.phase === 'running' ? h(RunningView, { t, state })
         : state.phase === 'done' ? h(ResultView, { t, state })
         : state.phase === 'error' || state.phase === 'cancelled' ? h(ErrorView, { t, state })
         : h(SetupView, { t, state, models, health, healthError, infoError, loadingInfo, onReloadModels: () => setReloadTick((x) => x + 1) });
@@ -1109,6 +1408,15 @@ window.__ModuleLoader__.load({
               ),
             ),
             h('div', { className: 'rp-header-right' },
+              h('button', {
+                type: 'button', className: `rp-tasks-toggle${state.phase === 'tasks' ? ' is-active' : ''}`,
+                onClick: () => store.set({ phase: state.phase === 'tasks' ? 'setup' : 'tasks' }),
+                title: t('tasks.open'), 'aria-label': `${t('tasks.title')} (${taskJobs.length})`, 'aria-pressed': state.phase === 'tasks' ? 'true' : 'false',
+              },
+                h(Icon, { name: 'history', size: 15 }),
+                h('span', { className: 'rp-tasks-toggle-label' }, t('tasks.title')),
+                activeTaskCount ? h('span', { className: 'rp-tasks-live-count', title: t('tasks.activeCount', { count: activeTaskCount }) }, activeTaskCount) : (taskJobs.length ? h('span', { className: 'rp-tasks-total-count' }, taskJobs.length) : null),
+              ),
               h('div', { className: 'rp-status-chip' },
                 h('span', { className: `rp-health-dot${health ? (ocrReady ? ' is-ok' : ' is-warn') : healthError ? ' is-warn' : ' is-idle'}` }),
                 h('span', { className: 'rp-status-text' }, health ? (ocrReady ? t('status.ocrReady') : t('status.ocrMissing')) : healthError ? t('status.healthFailed') : t('status.connecting')),
@@ -1352,10 +1660,96 @@ window.__ModuleLoader__.load({
 .rp-pair-divider{display:flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;color:var(--dsw-alias-brand-primary,#16697a);background:color-mix(in srgb,var(--dsw-alias-brand-primary,#16697a) 10%,transparent);margin-left:-2px}
 .rp-pair-target{margin:0;font-size:12px;line-height:1.62;color:var(--dsw-alias-label-primary,#182230);overflow-wrap:anywhere;font-weight:500}
 .rp-pair.is-heading .rp-pair-target{font-weight:680}
-@media (max-width:1080px){.rp-inspector{width:268px}.rp-pages.is-side{gap:14px}.rp-pages.is-side .rp-paper-figure{width:calc(50% - 7px)}.rp-status-chip .rp-status-text:nth-of-type(2),.rp-status-chip .rp-sep{display:none}}
+.rp-tasks-toggle{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.25));border-radius:10px;background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary,#182230);font:inherit;font-size:12px;font-weight:650;cursor:pointer;flex:none;white-space:nowrap;transition:border-color .16s ease,background .16s ease}
+.rp-tasks-toggle:hover,.rp-tasks-toggle.is-active{border-color:var(--rp-teal,#146f80);color:var(--rp-teal,#146f80);background:color-mix(in srgb,var(--rp-teal,#146f80) 7%,var(--dsw-alias-bg-layer-1,#fff))}
+.rp-tasks-live-count,.rp-tasks-total-count{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;padding:0 5px;border-radius:99px;font-size:10.5px;font-weight:750;line-height:1;color:#fff;background:var(--rp-teal,#146f80)}
+.rp-tasks-live-count{background:var(--dsw-alias-state-success-primary,#16a36a)}
+.rp-tasks-total-count{background:var(--dsw-alias-label-secondary,#667085)}
+.rp-tasks-toggle:focus-visible,.rp-tasks-tab:focus-visible,.rp-icon-only-btn:focus-visible,.rp-tasks-view .rp-btn:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#2563eb);outline-offset:2px}
+.rp-setup-taskbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:7px 8px 7px 13px;margin-bottom:12px;border-radius:12px;border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.2));background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.045))}
+.rp-setup-taskinfo{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--dsw-alias-label-secondary,#667085)}
+.rp-setup-taskinfo svg{color:var(--rp-teal,#146f80)}
+.rp-running-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.rp-tasks-view{flex:1;min-height:0;display:flex;flex-direction:column;gap:11px;padding:18px 24px 13px;overflow:hidden;background:linear-gradient(180deg,color-mix(in srgb,var(--rp-teal,#146f80) 5%,transparent),transparent 180px)}
+.rp-tasks-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;flex:none}
+.rp-tasks-eyebrow{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:750;letter-spacing:.1em;text-transform:uppercase;color:var(--rp-teal,#146f80);margin-bottom:5px}
+.rp-tasks-heading{margin:0;font-size:22px;line-height:1.2;letter-spacing:-.015em;color:var(--dsw-alias-label-primary,#182230)}
+.rp-tasks-sub{margin:6px 0 0;font-size:12px;line-height:1.65;color:var(--dsw-alias-label-secondary,#667085);max-width:690px}
+.rp-tasks-top-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.rp-tasks-capacity{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:none}
+.rp-capacity-pill{display:inline-flex;align-items:center;gap:5px;height:29px;padding:0 10px;border-radius:99px;border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.22));background:var(--dsw-alias-bg-layer-1,#fff);font-size:11px;color:var(--dsw-alias-label-secondary,#667085);white-space:nowrap}
+.rp-capacity-pill strong{font-size:13px;font-weight:750;color:var(--dsw-alias-label-primary,#182230)}
+.rp-capacity-pill.is-running{color:var(--rp-teal,#146f80);border-color:color-mix(in srgb,var(--rp-teal,#146f80) 28%,transparent);background:color-mix(in srgb,var(--rp-teal,#146f80) 6%,var(--dsw-alias-bg-layer-1,#fff))}
+.rp-capacity-pill.is-running strong{color:var(--rp-teal,#146f80)}
+.rp-capacity-pill.is-done{color:var(--dsw-alias-state-success-primary,#16805a);border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary,#16805a) 26%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#16805a) 5%,var(--dsw-alias-bg-layer-1,#fff))}
+.rp-capacity-note{margin-left:auto;font-size:10.5px;color:var(--dsw-alias-label-secondary,#667085);opacity:.9}
+.rp-tasks-tabs{display:flex;align-items:center;gap:3px;padding:3px;border-radius:11px;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.055));align-self:flex-start;flex:none;flex-wrap:wrap}
+.rp-tasks-tab{display:inline-flex;align-items:center;gap:6px;height:29px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary,#667085);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.rp-tasks-tab:hover{color:var(--dsw-alias-label-primary,#182230)}
+.rp-tasks-tab.is-active{background:var(--dsw-alias-bg-layer-1,#fff);color:var(--rp-teal,#146f80);box-shadow:0 1px 4px rgba(15,23,42,.1)}
+.rp-tasks-tab-count{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:17px;padding:0 4px;border-radius:99px;font-size:10px;font-weight:700;background:color-mix(in srgb,var(--dsw-alias-label-secondary,#667085) 11%,transparent)}
+.rp-tasks-tab.is-active .rp-tasks-tab-count{background:color-mix(in srgb,var(--rp-teal,#146f80) 12%,transparent)}
+.rp-tasks-list{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:9px;padding:2px 5px 5px 2px;scrollbar-width:thin}
+.rp-task-card{flex:none;display:flex;flex-direction:column;gap:9px;padding:12px 13px;border-radius:14px;border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.2));background:var(--dsw-alias-bg-layer-1,#fff);box-shadow:0 1px 2px rgba(15,23,42,.035);transition:border-color .15s ease,box-shadow .15s ease}
+.rp-task-card:hover{border-color:color-mix(in srgb,var(--rp-teal,#146f80) 28%,var(--dsw-alias-border-l1,rgba(127,127,127,.2)));box-shadow:0 4px 14px rgba(15,23,42,.06)}
+.rp-task-card.is-extracting,.rp-task-card.is-translating,.rp-task-card.is-rendering{border-color:color-mix(in srgb,var(--rp-teal,#146f80) 23%,var(--dsw-alias-border-l1,rgba(127,127,127,.2)));background:color-mix(in srgb,var(--rp-teal,#146f80) 3%,var(--dsw-alias-bg-layer-1,#fff))}
+.rp-task-head{display:flex;align-items:flex-start;gap:10px;min-width:0}
+.rp-task-icon{flex:none;display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:11px;color:var(--dsw-alias-label-secondary,#667085);background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.075))}
+.rp-task-card.is-done .rp-task-icon{color:var(--dsw-alias-state-success-primary,#16805a);background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#16805a) 11%,transparent)}
+.rp-task-card.is-error .rp-task-icon{color:var(--dsw-alias-state-error-primary,#d92d20);background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#d92d20) 10%,transparent)}
+.rp-task-card.is-extracting .rp-task-icon,.rp-task-card.is-translating .rp-task-icon,.rp-task-card.is-rendering .rp-task-icon{color:var(--rp-teal,#146f80);background:color-mix(in srgb,var(--rp-teal,#146f80) 11%,transparent)}
+.rp-task-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.rp-task-name-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.rp-task-name{font-size:13px;font-weight:700;line-height:1.4;color:var(--dsw-alias-label-primary,#182230);overflow-wrap:anywhere}
+.rp-task-badge{display:inline-flex;align-items:center;gap:4px;height:21px;padding:0 7px;border-radius:99px;font-size:10px;font-weight:700;letter-spacing:.01em;white-space:nowrap;color:var(--dsw-alias-label-secondary,#667085);background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.09))}
+.rp-task-badge.is-done{color:var(--dsw-alias-state-success-primary,#16805a);background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#16805a) 11%,transparent)}
+.rp-task-badge.is-error{color:var(--dsw-alias-state-error-primary,#d92d20);background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#d92d20) 10%,transparent)}
+.rp-task-badge.is-queued,.rp-task-badge.is-cancelled{color:var(--dsw-alias-label-secondary,#667085);background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.11))}
+.rp-task-badge.is-extracting,.rp-task-badge.is-translating,.rp-task-badge.is-rendering{color:var(--rp-teal,#146f80);background:color-mix(in srgb,var(--rp-teal,#146f80) 11%,transparent)}
+.rp-task-meta{display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;font-size:10.5px;color:var(--dsw-alias-label-secondary,#667085);line-height:1.45}
+.rp-task-meta span{display:inline-flex;align-items:center;gap:4px;min-width:0;overflow-wrap:anywhere}
+.rp-task-meta svg{opacity:.7}
+.rp-task-buttons{flex:none;display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+.rp-task-buttons .rp-btn{height:30px;padding:0 9px;font-size:11.5px;border-radius:8px}
+.rp-icon-only-btn{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary,#667085);cursor:pointer;flex:none}
+.rp-icon-only-btn:hover{color:var(--dsw-alias-state-error-primary,#d92d20);background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#d92d20) 8%,transparent)}
+.rp-icon-only-btn:disabled,.rp-tasks-view .rp-btn:disabled{opacity:.48;cursor:not-allowed}
+.rp-spinner-tiny{width:11px;height:11px;border-width:1.5px}
+.rp-task-progress{display:flex;flex-direction:column;gap:5px;padding-left:48px}
+.rp-task-progress-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:11px;color:var(--dsw-alias-label-secondary,#667085);line-height:1.5}
+.rp-task-progress-head span{overflow-wrap:anywhere}
+.rp-task-progress-head strong{flex:none;font-size:11.5px;font-weight:700;color:var(--rp-teal,#146f80);font-variant-numeric:tabular-nums}
+.rp-task-progress-track{height:6px;border-radius:99px;background:color-mix(in srgb,var(--dsw-alias-label-secondary,#667085) 13%,transparent);overflow:hidden}
+.rp-task-progress-fill{height:100%;min-width:2px;border-radius:inherit;background:linear-gradient(90deg,var(--rp-teal,#146f80),#26a69a);transition:width .35s ease}
+.rp-task-card.is-queued .rp-task-progress-fill{width:0!important;min-width:0}
+.rp-task-queue-note{font-size:10.5px;color:var(--dsw-alias-label-secondary,#667085);opacity:.9}
+.rp-task-result{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap;padding-left:48px}
+.rp-task-result-stats{display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;font-size:10.5px;color:var(--dsw-alias-label-secondary,#667085)}
+.rp-task-result-stats span{padding-left:10px;border-left:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.22))}
+.rp-task-result-stats span:first-child{padding-left:0;border-left:0}
+.rp-task-downloads{display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+.rp-task-downloads .rp-btn{height:27px;padding:0 7px;font-size:11px;border-radius:7px;gap:3px;text-decoration:none}
+.rp-task-error{display:flex;align-items:flex-start;gap:6px;padding:8px 10px 8px 48px;font-size:11px;line-height:1.6;color:var(--dsw-alias-state-error-primary,#d92d20);overflow-wrap:anywhere}
+.rp-task-error svg{flex:none;margin-top:3px}
+.rp-task-delete-confirm{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 10px;border-radius:9px;background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#d92d20) 7%,transparent);border:1px solid color-mix(in srgb,var(--dsw-alias-state-error-primary,#d92d20) 20%,transparent);font-size:11.5px;color:var(--dsw-alias-label-primary,#182230)}
+.rp-tasks-confirm-banner{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:11px 13px;border-radius:12px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-error-primary,#d92d20) 24%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#d92d20) 6%,var(--dsw-alias-bg-layer-1,#fff));flex:none}
+.rp-tasks-confirm-banner strong{display:block;font-size:12.5px;color:var(--dsw-alias-label-primary,#182230);margin-bottom:2px}
+.rp-tasks-confirm-banner p{margin:0;font-size:11px;line-height:1.55;color:var(--dsw-alias-label-secondary,#667085)}
+.rp-tasks-confirm-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.rp-btn-danger{background:var(--dsw-alias-state-error-primary,#d92d20);color:#fff;border-color:transparent}
+.rp-btn-danger:hover{background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#d92d20) 88%,#000);color:#fff}
+.rp-tasks-empty{flex:1;min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;text-align:center;padding:28px 18px;color:var(--dsw-alias-label-secondary,#667085)}
+.rp-tasks-empty-icon{display:flex;align-items:center;justify-content:center;width:58px;height:58px;border-radius:17px;color:var(--rp-teal,#146f80);background:color-mix(in srgb,var(--rp-teal,#146f80) 9%,transparent);margin-bottom:3px}
+.rp-tasks-empty h3{margin:0;font-size:15px;font-weight:700;color:var(--dsw-alias-label-primary,#182230)}
+.rp-tasks-empty p{margin:0 0 8px;font-size:12px;line-height:1.7;max-width:430px}
+.rp-tasks-foot{flex:none;display:flex;align-items:flex-start;gap:6px;padding-top:9px;border-top:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.17));font-size:10.5px;line-height:1.55;color:var(--dsw-alias-label-secondary,#667085)}
+.rp-tasks-foot svg{flex:none;margin-top:2px;opacity:.8}
+@media (max-width:1080px){.rp-inspector{width:268px}.rp-pages.is-side{gap:14px}.rp-pages.is-side .rp-paper-figure{width:calc(50% - 7px)}.rp-status-chip .rp-status-text:nth-of-type(2),.rp-status-chip .rp-sep{display:none}.rp-capacity-note{margin-left:0;width:100%}}
 @media (max-width:900px){.rp-backdrop{padding:10px}.rp-sheet{border-radius:18px}.rp-hero-art{display:none}.rp-setup-grid{grid-template-columns:1fr}.rp-status-chip{display:none}.rp-launcher-label{display:none}.rp-result-body{flex-direction:column}.rp-inspector{width:auto;max-height:220px;border-left:0;border-top:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.2))}.rp-result-head{padding:11px 14px 8px}.rp-result-facts{padding:0 14px 9px}.rp-running-card{padding:20px 18px 16px}.rp-running-foot{flex-direction:column;align-items:stretch}.rp-running-hint{text-align:center}.rp-setup-scroll{padding:14px}.rp-hero{padding:17px 18px}.rp-viewer-toolbar{padding:7px 10px}.rp-paper-stage{padding:12px}.rp-result-actions{width:100%;justify-content:flex-end}}
 @media (max-width:620px){.rp-field-row{grid-template-columns:1fr}.rp-brand-badge{display:none}.rp-pages.is-side{flex-direction:column;align-items:center}.rp-pages.is-side .rp-paper-figure{width:min(100%,440px)}.rp-view-tabs{display:none}.rp-file-card{flex-wrap:wrap}.rp-file-actions{flex-direction:row;width:100%;justify-content:flex-end}.rp-result-sub{display:none}.rp-result-actions .rp-btn{flex:1}.rp-running-pct{font-size:34px}.rp-running-doc{align-items:flex-start}}
-@media (prefers-reduced-motion:reduce){.rp-backdrop,.rp-sheet,.rp-paper-figure,.rp-progress-fill,.rp-launcher-live,.rp-spinner{animation:none!important}.rp-progress-fill{background:var(--rp-teal,#146f80)}.rp-btn,.rp-dropzone{transition:none}}
+@media (max-width:900px){.rp-tasks-view{padding:12px}.rp-tasks-toggle-label{display:none}.rp-tasks-heading{font-size:19px}.rp-task-progress,.rp-task-result,.rp-task-error{padding-left:0}.rp-task-head{flex-wrap:wrap}.rp-task-buttons{margin-left:48px}.rp-task-card{padding:10px}.rp-running-actions{justify-content:center}}
+@media (max-width:620px){.rp-tasks-top-actions{width:100%;justify-content:flex-start}.rp-tasks-capacity{gap:5px}.rp-capacity-pill{font-size:10px;padding:0 8px}.rp-task-buttons{width:100%;margin-left:0;justify-content:flex-start}.rp-task-icon{width:32px;height:32px}.rp-task-result-stats{flex-direction:column;align-items:flex-start;gap:2px}.rp-task-result-stats span{padding-left:0;border-left:0}}
+@media (prefers-reduced-motion:reduce){.rp-backdrop,.rp-sheet,.rp-paper-figure,.rp-progress-fill,.rp-launcher-live,.rp-spinner,.rp-task-progress-fill{animation:none!important}.rp-progress-fill{background:var(--rp-teal,#146f80)}.rp-btn,.rp-dropzone{transition:none}}
 @keyframes rpFade{from{opacity:0}to{opacity:1}}
 @keyframes rpRise{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
 @keyframes rpPaperIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}

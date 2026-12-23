@@ -4,8 +4,8 @@
  * The Host only orchestrates jobs and model requests. PDF parsing, rasterising,
  * PP-OCRv6 inference and PDF rebuilds run in dedicated worker threads so a
  * heavy document never blocks the DSH event loop or freezes its window.
- * Artifacts live in a per-job temp directory and are removed on eviction or
- * plugin unload.
+ * Artifacts live in a persistent per-job history directory. Completed jobs
+ * survive plugin unload / DSH restart; retention is bounded by age and count.
  */
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
@@ -20,12 +20,21 @@ import { normalizeUpstreamOptions } from './options.mjs';
 
 const MAX_UPLOAD_BYTES = 120 * 1024 * 1024;
 const MAX_PAGES = 60;
-const MAX_JOBS = 12;
-const MAX_RUNNING_JOBS = 1;
-const MAX_PENDING_JOBS = 4;
-const JOB_TTL_MS = 30 * 60 * 1000;
+const DEFAULT_MAX_RUNNING_JOBS = 2;
+const MAX_RUNNING_JOBS_CAP = 6;
+const DEFAULT_MAX_PENDING_JOBS = 8;
+const DEFAULT_HISTORY_LIMIT = 50;
+const HISTORY_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const STALE_ROOT_MS = 24 * 60 * 60 * 1000;
 const LANG_NAMES = TARGET_LANGUAGES;
+const TERMINAL_STATUSES = new Set(['done', 'error', 'cancelled']);
+const HISTORY_SCHEMA = 'retainpdf_job_history_v1';
+
+function boundedInt(value, fallback, min, max) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.max(min, Math.min(max, Math.floor(parsed)));
+}
 
 function newJobId() {
   return crypto.randomUUID().replaceAll('-', '').slice(0, 16);
@@ -68,24 +77,41 @@ export class JobManager {
     this.config = config;
     this.jobs = new Map();
     this.previewCache = new Map();
-    // Python (PyMuPDF/Typst sidecar) must be able to write the job files.
-    // Keep them inside the plugin-local runtime directory rather than the
-    // Windows user Temp directory, where the sidecar can be denied access.
+    // Persistent local history. Python (PyMuPDF/Typst sidecar) must be able to
+    // write here, so keep it under the plugin-local runtime directory rather
+    // than the Windows user Temp directory where the sidecar can be denied.
+    this.historyRoot = path.resolve(config.historyDir || process.env.RETAINPDF_HISTORY_ROOT || path.join(PLUGIN_ROOT, 'runtime', 'history'));
+    this.root = this.historyRoot;
     this.baseRoot = process.env.RETAINPDF_TMP_ROOT || path.join(PLUGIN_ROOT, 'runtime', 'tmp');
-    this.root = path.join(this.baseRoot, `${process.pid}-${crypto.randomBytes(4).toString('hex')}`);
+    this.maxParallelJobs = boundedInt(config.maxParallelJobs ?? config.maxRunningJobs ?? process.env.RETAINPDF_MAX_PARALLEL_JOBS, DEFAULT_MAX_RUNNING_JOBS, 1, MAX_RUNNING_JOBS_CAP);
+    this.maxUnfinishedJobs = boundedInt(config.maxPendingJobs ?? process.env.RETAINPDF_MAX_PENDING_JOBS, DEFAULT_MAX_PENDING_JOBS, this.maxParallelJobs, 24);
+    this.maxHistoryJobs = boundedInt(config.maxHistoryJobs, DEFAULT_HISTORY_LIMIT, 1, 500);
+    this.historyTtlMs = boundedInt(config.historyTtlHours, 30 * 24, 1, 24 * 365) * 60 * 60 * 1000;
     this.queue = [];
     this.activeJobs = 0;
     this.running = new Map();
+    this.localWorkerTail = Promise.resolve();
+    this.localWorkerBusy = false;
+    this.localWorkerQueue = 0;
+    this.localWorker = null;
+    this.localWorkerJob = null;
     this.disposed = false;
-    this.ready = fsp.mkdir(this.root, { recursive: true }).then(() => this.cleanupStaleRoots());
+    this.ready = (async () => {
+      await fsp.mkdir(this.historyRoot, { recursive: true });
+      await this.cleanupStaleRoots();
+      await this.loadHistory();
+    })();
   }
 
   async cleanupStaleRoots() {
+    // v2.1 and earlier kept transient jobs in runtime/tmp/<pid>-<random>.
+    // Remove only stale legacy temp roots; persistent history is elsewhere.
     try {
       const entries = await fsp.readdir(this.baseRoot, { withFileTypes: true });
       const now = Date.now();
+      if (path.resolve(this.baseRoot) === path.resolve(this.historyRoot)) return;
       for (const entry of entries) {
-        if (!entry.isDirectory() || entry.name === path.basename(this.root)) continue;
+        if (!entry.isDirectory() || entry.name === path.basename(this.historyRoot)) continue;
         const candidate = path.join(this.baseRoot, entry.name);
         try {
           const stat = await fsp.stat(candidate);
@@ -93,6 +119,138 @@ export class JobManager {
         } catch {}
       }
     } catch {}
+  }
+
+  async loadHistory() {
+    const loaded = [];
+    let entries = [];
+    try { entries = await fsp.readdir(this.historyRoot, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const id = entry.name;
+      if (!/^[a-f0-9]{16}$/i.test(id)) continue;
+      const dir = path.join(this.historyRoot, id);
+      let meta;
+      try { meta = JSON.parse(await fsp.readFile(path.join(dir, 'meta.json'), 'utf8')); } catch { continue; }
+      if (!meta || meta.schema !== HISTORY_SCHEMA || meta.id !== id || typeof meta.filename !== 'string') continue;
+      const status = TERMINAL_STATUSES.has(meta.status) ? meta.status : 'running';
+      const job = {
+        id, dir, inputFile: path.join(dir, 'input.pdf'), filename: sanitizeFilename(meta.filename),
+        status,
+        createdAt: Number(meta.createdAt) || Date.now(),
+        updatedAt: Number(meta.updatedAt) || Date.now(),
+        completedAt: Number(meta.completedAt) || null,
+        controller: new AbortController(),
+        options: meta.options && typeof meta.options === 'object' ? meta.options : { targetLanguage: 'auto', provider: meta.selection?.provider || '', model: meta.selection?.model || '', pages: meta.pagesSpec || '1-3', mode: meta.mode || 'auto', glossary: '', ...normalizeUpstreamOptions({}) },
+        pagesSpec: meta.pagesSpec || '1-3',
+        mode: ['auto', 'force', 'off'].includes(meta.mode) ? meta.mode : 'auto',
+        requestedTarget: meta.requestedTarget || 'auto',
+        resolvedTarget: meta.resolvedTarget || null,
+        selection: { provider: meta.selection?.provider || '', model: meta.selection?.model || '' },
+        progress: meta.progress && typeof meta.progress === 'object' ? meta.progress : { overall: 0, stage: 'queued', stageProgress: 0, message: '', currentPage: 0, totalPages: 0, doneBlocks: 0, totalBlocks: 0 },
+        layouts: Array.isArray(meta.layouts) ? meta.layouts : [],
+        warnings: Array.isArray(meta.warnings) ? meta.warnings : [],
+        stats: meta.stats || null,
+        error: meta.error || null,
+        outputFile: null, markdownFile: null, wordFile: null,
+        historyLoaded: true,
+      };
+      const artifacts = meta.artifacts && typeof meta.artifacts === 'object' ? meta.artifacts : {};
+      const artifactPath = (name) => {
+        if (!name || typeof name !== 'string') return '';
+        const target = path.resolve(dir, name);
+        return target.startsWith(dir + path.sep) ? target : '';
+      };
+      if (job.status === 'done') {
+        const pdf = artifactPath(artifacts.pdf || 'translated.pdf');
+        const pdfOk = pdf && (await fsp.stat(pdf).then((s) => s.isFile() && s.size > 0).catch(() => false));
+        if (!pdfOk) {
+          job.status = 'error';
+          job.error = '历史任务的译文 PDF 已丢失或损坏，无法再次下载。';
+          job.completedAt = Date.now();
+          job.updatedAt = Date.now();
+          job.progress = { ...job.progress, overall: Math.min(100, job.progress.overall || 0), stage: 'error', message: job.error };
+        } else {
+          job.outputFile = pdf;
+          const md = artifactPath(artifacts.markdown || 'bilingual.md');
+          const mdOk = md && (await fsp.stat(md).then((s) => s.isFile() && s.size > 0).catch(() => false));
+          if (mdOk) job.markdownFile = md;
+          else if (job.layouts.length) {
+            try {
+              const markdown = buildBilingualMarkdown({ docName: job.filename, pages: job.layouts, targetCode: job.resolvedTarget || 'zh-CN', modelLabel: `${job.selection.provider}/${job.selection.model}` });
+              await fsp.writeFile(path.join(dir, 'bilingual.md'), markdown, 'utf8');
+              job.markdownFile = path.join(dir, 'bilingual.md');
+            } catch {}
+          }
+          const word = artifactPath(artifacts.word || 'translated.docx');
+          if (word && await fsp.stat(word).then((s) => s.isFile() && s.size > 0).catch(() => false)) job.wordFile = word;
+          job.stats = job.stats || {};
+          if (job.stats) job.stats.hasWord = Boolean(job.wordFile);
+        }
+      } else if (!TERMINAL_STATUSES.has(meta.status)) {
+        job.status = 'error';
+        job.error = '上次任务在插件重载或 DSH 重启时中断，未生成可下载产物；请重新上传后再试。';
+        job.completedAt = Date.now();
+        job.updatedAt = Date.now();
+        job.progress = { ...job.progress, stage: 'error', message: job.error };
+        await fsp.rm(path.join(dir, 'upstream-job'), { recursive: true, force: true }).catch(() => {});
+        await fsp.rm(path.join(dir, 'upstream-error.log'), { force: true }).catch(() => {});
+      }
+      loaded.push(job);
+      await this.persistJob(job).catch(() => {});
+    }
+    loaded.sort((a, b) => a.createdAt - b.createdAt);
+    for (const job of loaded) this.jobs.set(job.id, job);
+    await this.evictOldJobs();
+  }
+
+  serializeJob(job) {
+    const artifact = (file) => {
+      if (!file) return null;
+      const rel = path.relative(job.dir, file);
+      if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+      return rel.split(path.sep).join('/');
+    };
+    const terminal = TERMINAL_STATUSES.has(job.status);
+    return {
+      schema: HISTORY_SCHEMA,
+      pluginVersion: this.config.version || '2.2.0',
+      id: job.id,
+      filename: job.filename,
+      status: job.status,
+      createdAt: job.createdAt,
+      updatedAt: job.updatedAt,
+      completedAt: job.completedAt || (terminal ? job.updatedAt : null),
+      error: job.error || null,
+      warnings: job.warnings || [],
+      selection: job.selection,
+      requestedTarget: job.requestedTarget,
+      resolvedTarget: job.resolvedTarget || null,
+      mode: job.mode,
+      pagesSpec: job.pagesSpec,
+      options: job.options,
+      progress: job.progress,
+      stats: job.stats || null,
+      // Only completed jobs expose page/block data to the historical viewer.
+      layouts: job.status === 'done' ? (job.layouts || []).map((layout) => ({
+        pageNumber: layout.pageNumber, usedOcr: Boolean(layout.usedOcr), width: layout.width, height: layout.height,
+        blocks: (layout.blocks || []).map((block) => ({ id: block.id, kind: block.kind, text: block.text, translation: block.translation || '' })),
+      })) : [],
+      artifacts: terminal ? { pdf: artifact(job.outputFile), markdown: artifact(job.markdownFile), word: artifact(job.wordFile) } : {},
+    };
+  }
+
+  async persistJob(job) {
+    if (!job?.dir || !job?.id) return;
+    const target = path.join(job.dir, 'meta.json');
+    const tmp = `${target}.${process.pid}.${crypto.randomBytes(3).toString('hex')}.tmp`;
+    try {
+      await fsp.writeFile(tmp, JSON.stringify(this.serializeJob(job)), 'utf8');
+      await fsp.rename(tmp, target);
+    } catch (error) {
+      await fsp.rm(tmp, { force: true }).catch(() => {});
+      this.ctx?.logger?.warn?.(`dsh-retainpdf history persist failed: ${error?.message || error}`);
+    }
   }
 
   async health() {
@@ -107,13 +265,16 @@ export class JobManager {
     return {
       ok: true,
       service: 'dsh-retainpdf',
-      version: this.config.version || '2.1.0',
+      version: this.config.version || '2.2.0',
       ocr,
       upstream,
       modelsAvailable: models.available,
       modelCount: models.models.length,
       maxUploadBytes: MAX_UPLOAD_BYTES,
       maxPages: MAX_PAGES,
+      maxParallelJobs: this.maxParallelJobs,
+      maxUnfinishedJobs: this.maxUnfinishedJobs,
+      maxHistoryJobs: this.maxHistoryJobs,
     };
   }
 
@@ -124,18 +285,28 @@ export class JobManager {
       status: job.status,
       createdAt: job.createdAt,
       updatedAt: job.updatedAt,
+      completedAt: job.completedAt || null,
       error: job.error || null,
       warnings: job.warnings || [],
       selection: job.selection,
       requestedTarget: job.requestedTarget,
-      targetLanguage: job.resolvedTarget || job.requestedTarget,
+      targetLanguage: job.resolvedTarget || job.requestedTarget || job.options?.targetLanguage || 'auto',
       targetLabel: LANG_NAMES[job.resolvedTarget || job.requestedTarget] || '',
       mode: job.mode,
       pagesRequested: job.pagesSpec,
       progress: job.progress,
       stats: job.stats || null,
       resultReady: job.status === 'done',
+      queuePosition: job.status === 'queued' && this.queue.indexOf(job) >= 0 ? this.queue.indexOf(job) + 1 : null,
     };
+  }
+
+  async listJobs() {
+    await this.ready;
+    const rank = (status) => (status === 'queued' ? 1 : TERMINAL_STATUSES.has(status) ? 2 : 0);
+    return [...this.jobs.values()]
+      .map((job) => this.publicJob(job))
+      .sort((a, b) => rank(a.status) - rank(b.status) || (rank(a.status) === 2 ? b.updatedAt - a.updatedAt : a.createdAt - b.createdAt));
   }
 
   result(job) {
@@ -159,8 +330,8 @@ export class JobManager {
         })),
       })),
       downloads: {
-        pdf: `${base}/file?job=${job.id}&kind=pdf`,
-        markdown: `${base}/file?job=${job.id}&kind=markdown`,
+        ...(job.outputFile ? { pdf: `${base}/file?job=${job.id}&kind=pdf` } : {}),
+        ...(job.markdownFile ? { markdown: `${base}/file?job=${job.id}&kind=markdown` } : {}),
         ...(job.wordFile ? { word: `${base}/file?job=${job.id}&kind=word` } : {}),
       },
       stats: job.stats,
@@ -176,8 +347,8 @@ export class JobManager {
     const head = Buffer.from(bytes.buffer, bytes.byteOffset, Math.min(bytes.length, 1024)).toString('latin1');
     if (!head.includes('%PDF-')) throw new Error('This file is not a valid PDF (missing %PDF header).');
     const unfinished = [...this.jobs.values()].filter((j) => !['done', 'error', 'cancelled'].includes(j.status)).length;
-    if (unfinished >= MAX_PENDING_JOBS) {
-      throw Object.assign(new Error(`当前已有 ${unfinished} 个翻译任务在运行或排队（最多 ${MAX_PENDING_JOBS} 个），请等待现有任务完成后再试。`), { status: 429, code: 'busy' });
+    if (unfinished >= this.maxUnfinishedJobs) {
+      throw Object.assign(new Error(`当前已有 ${unfinished} 个翻译任务在运行或排队（最多 ${this.maxUnfinishedJobs} 个），请等待现有任务完成后再试。`), { status: 429, code: 'busy' });
     }
     await this.ready;
     if (this.disposed) throw Object.assign(new Error('RetainPDF 插件正在卸载。'), { status: 503 });
@@ -211,8 +382,14 @@ export class JobManager {
       layouts: [],
       warnings: [],
       stats: null,
+      error: null,
+      completedAt: null,
+      outputFile: null,
+      markdownFile: null,
+      wordFile: null,
     };
     this.jobs.set(id, job);
+    await this.persistJob(job);
     // Resolve/validate the model before doing expensive OCR work.
     try {
       if (!job.selection.provider || !job.selection.model) {
@@ -222,7 +399,11 @@ export class JobManager {
       }
     } catch (error) {
       job.status = 'error'; job.error = error.message; job.updatedAt = Date.now();
+      job.completedAt = job.updatedAt;
       job.progress.message = error.message;
+      job.progress.stage = 'error';
+      await this.persistJob(job);
+      this.evictOldJobs();
       return job;
     }
     // Queue jobs so OCR never competes with itself for CPU and memory.
@@ -234,7 +415,7 @@ export class JobManager {
 
   pumpQueue() {
     if (this.disposed) return;
-    while (this.activeJobs < MAX_RUNNING_JOBS && this.queue.length > 0) {
+    while (this.activeJobs < this.maxParallelJobs && this.queue.length > 0) {
       const job = this.queue.shift();
       if (!job || job.status !== 'queued' || job.controller.signal.aborted) continue;
       this.activeJobs += 1;
@@ -242,6 +423,7 @@ export class JobManager {
         this.running.delete(job.id);
         this.activeJobs -= 1;
         this.pumpQueue();
+        void this.evictOldJobs();
       });
       this.running.set(job.id, tracked);
     }
@@ -250,14 +432,28 @@ export class JobManager {
   async dispose() {
     this.disposed = true;
     this.queue = [];
+    const interrupted = [];
     for (const job of this.jobs.values()) {
+      if (job.status === 'queued') {
+        job.status = 'error';
+        job.error = '任务在插件重载或 DSH 重启时中断，尚未开始执行；请重新上传后再试。';
+        job.updatedAt = Date.now();
+        job.completedAt = job.updatedAt;
+        job.progress = { ...job.progress, stage: 'error', message: job.error };
+        interrupted.push(job);
+      }
       try { job.controller.abort(); } catch {}
       if (job.worker) job.worker.cancel().catch(() => {});
     }
     await Promise.allSettled([...this.running.values()]);
-    this.jobs.clear();
+    for (const job of interrupted) await this.persistJob(job).catch(() => {});
+    const localWorker = this.localWorker;
+    this.localWorker = null;
+    this.localWorkerJob = null;
+    if (localWorker) await localWorker.close().catch(() => {});
     this.previewCache.clear();
-    await fsp.rm(this.root, { recursive: true, force: true }).catch(() => {});
+    // Deliberately keep this.jobs and the persistent history directories so a
+    // reloaded plugin can list completed tasks and interrupted jobs.
   }
 
   async createFromPath(filePath, meta = {}) {
@@ -270,7 +466,7 @@ export class JobManager {
     return this.createFromBytes(new Uint8Array(bytes), { ...meta, filename: meta.filename || path.basename(filePath) });
   }
 
-  cancel(id) {
+  async cancel(id) {
     const job = this.jobs.get(id);
     if (!job) return false;
     if (['done', 'error', 'cancelled'].includes(job.status)) return false;
@@ -278,9 +474,35 @@ export class JobManager {
     if (job.worker) job.worker.cancel().catch(() => {});
     job.status = 'cancelled';
     job.updatedAt = Date.now();
+    job.completedAt = job.updatedAt;
     job.progress.stage = 'cancelled';
     job.progress.message = '已取消';
+    await this.persistJob(job);
+    this.evictOldJobs();
     return true;
+  }
+
+  async deleteJob(id) {
+    const job = this.jobs.get(id);
+    if (!job) return false;
+    if (!TERMINAL_STATUSES.has(job.status) || this.running.has(job.id)) {
+      throw Object.assign(new Error('进行中或排队的任务请先取消，再删除历史记录。'), { status: 409, code: 'active' });
+    }
+    this.jobs.delete(id);
+    for (const key of [...this.previewCache.keys()]) if (key.startsWith(`${id}:`)) this.previewCache.delete(key);
+    const target = path.resolve(job.dir);
+    if (target.startsWith(this.historyRoot + path.sep)) await fsp.rm(target, { recursive: true, force: true });
+    return true;
+  }
+
+  async clearHistory() {
+    await this.ready;
+    const removable = [...this.jobs.values()].filter((job) => TERMINAL_STATUSES.has(job.status));
+    let removed = 0;
+    for (const job of removable) {
+      if (await this.deleteJob(job.id)) removed += 1;
+    }
+    return removed;
   }
 
   setProgress(job, patch) {
@@ -288,26 +510,38 @@ export class JobManager {
     job.updatedAt = Date.now();
   }
 
-  async run(job) {
-    const signal = job.controller.signal;
-    const checkAbort = () => { if (signal.aborted) throw new DOMException('Aborted', 'AbortError'); };
-    let worker = null;
+  /**
+   * Native canvas/ONNX worker threads are intentionally serialized. Multiple
+   * translation pipelines still run concurrently: this gate covers only the
+   * short local extraction (or preview rendering) phase, then releases before
+   * upstream translation/rendering begins. Concurrent worker-thread teardown
+   * of @napi-rs/canvas can otherwise access-violate the Host process.
+   */
+  async withLocalWorker(task, signal = null) {
+    const previous = this.localWorkerTail;
+    let release;
+    this.localWorkerTail = new Promise((resolve) => { release = resolve; });
+    this.localWorkerQueue += 1;
+    this.localWorkerBusy = true;
     try {
-      worker = new PipelineWorker({
-        onEvent: (message) => {
-          if (signal.aborted || message?.event !== 'ocr-step') return;
-          const label = {
-            'loading-runtime': '加载 ONNX Runtime',
-            'loading-detector': '加载 PP-OCRv6 检测模型',
-            'loading-recognizer': '加载 PP-OCRv6 识别模型',
-            ready: 'OCR 模型就绪',
-          }[message.step] || message.step;
-          this.setProgress(job, { message: `第 ${message.pageNumber} 页：${label}` });
-        },
-      });
+      await previous;
+      if (this.disposed || signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      return await task();
+    } finally {
+      this.localWorkerBusy = false;
+      release();
+    }
+  }
+
+  async extractJob(job, signal, checkAbort) {
+    let worker = null;
+    job.status = 'extracting';
+    this.setProgress(job, { overall: 2, stage: 'extracting', stageProgress: 0, message: '正在解析 PDF 版面…' });
+    void this.persistJob(job);
+    try {
+      worker = this.ensureLocalWorker();
+      this.localWorkerJob = job;
       job.worker = worker;
-      job.status = 'extracting';
-      this.setProgress(job, { overall: 2, stage: 'extracting', stageProgress: 0, message: '正在解析 PDF 版面…' });
       const opened = await worker.request('open', { file: job.inputFile });
       checkAbort();
       const pageNumbers = parsePageSpec(job.options.pages, opened.numPages);
@@ -330,12 +564,50 @@ export class JobManager {
           job.layouts.push(layout);
         }
       }
+      return pageNumbers;
+    } finally {
+      if (job.worker === worker) job.worker = null;
+      if (this.localWorkerJob === job) this.localWorkerJob = null;
+    }
+  }
+
+  ensureLocalWorker() {
+    if (!this.localWorker || this.localWorker.stopped) {
+      this.localWorker = new PipelineWorker({
+        onEvent: (message) => {
+          if (message?.event !== 'ocr-step') return;
+          const job = this.localWorkerJob;
+          const signal = job?.controller?.signal;
+          if (!job || signal?.aborted || TERMINAL_STATUSES.has(job.status)) return;
+          const label = {
+            'loading-runtime': '加载 ONNX Runtime',
+            'loading-detector': '加载 PP-OCRv6 检测模型',
+            'loading-recognizer': '加载 PP-OCRv6 识别模型',
+            ready: 'OCR 模型就绪',
+          }[message.step] || message.step;
+          this.setProgress(job, { message: `第 ${message.pageNumber} 页：${label}` });
+        },
+      });
+    }
+    return this.localWorker;
+  }
+
+  async run(job) {
+    const signal = job.controller.signal;
+    const checkAbort = () => { if (signal.aborted) throw new DOMException('Aborted', 'AbortError'); };
+    try {
+      job.status = 'extracting';
+      if (this.localWorkerQueue > 0 || this.localWorkerBusy) {
+        this.setProgress(job, { overall: 1, stage: 'extracting', stageProgress: 0, message: '本地 OCR/版面识别线程正处理另一任务，等待中…' });
+      }
+      const pageNumbers = await this.withLocalWorker(() => this.extractJob(job, signal, checkAbort), signal);
       const allBlocks = job.layouts.flatMap((p) => p.blocks);
       const totalBlocks = allBlocks.length;
       if (totalBlocks === 0) throw new Error('No translatable text was found on the selected pages. Try OCR mode for scanned pages or check the page range.');
       let target = resolveTargetLanguage(job.requestedTarget, allBlocks);
       job.resolvedTarget = target;
       job.status = 'translating';
+      void this.persistJob(job);
       if (target !== 'zh-CN') {
         throw new Error('原版 RetainPDF 翻译引擎当前固定生成简体中文；请将目标语言设为“自动检测”或“简体中文”。');
       }
@@ -439,9 +711,16 @@ export class JobManager {
       };
       job.status = 'done';
       job.updatedAt = Date.now();
+      job.completedAt = job.updatedAt;
       this.setProgress(job, { overall: 100, stage: 'done', stageProgress: 1, message: `原版 RetainPDF 翻译完成：${translatedBlocks}/${totalBlocks} 个文本块 · ${job.stats.elapsedMs / 1000 < 1 ? '<1' : Math.round(job.stats.elapsedMs / 1000)} 秒` });
     } catch (error) {
-      if (signal.aborted || error?.name === 'AbortError') {
+      job.completedAt = Date.now();
+      if (this.disposed) {
+        job.status = 'error';
+        job.error = '任务在插件重载或 DSH 重启时中断，未生成可下载产物；请重新上传后再试。';
+        job.progress.stage = 'error';
+        job.progress.message = job.error;
+      } else if (signal.aborted || error?.name === 'AbortError') {
         job.status = 'cancelled';
         job.error = null;
         job.progress.message = '已取消';
@@ -454,8 +733,10 @@ export class JobManager {
       }
       job.updatedAt = Date.now();
     } finally {
-      if (job.worker === worker) job.worker = null;
-      if (worker) await worker.terminate();
+      job.updatedAt = Date.now();
+      if (!job.completedAt) job.completedAt = job.updatedAt;
+      await this.persistJob(job).catch(() => {});
+      this.evictOldJobs();
     }
   }
 
@@ -481,13 +762,16 @@ export class JobManager {
     if (this.previewCache.has(key)) return this.previewCache.get(key);
     const file = side === 'target' ? job.outputFile : job.inputFile;
     if (!file) return null;
-    const worker = new PipelineWorker();
     let png;
     try {
-      const rendered = await worker.request('renderPng', { file, pageNumber: page, scale: 1.5 });
+      const rendered = await this.withLocalWorker(async () => {
+        const worker = this.ensureLocalWorker();
+        return worker.request('renderPng', { file, pageNumber: page, scale: 1.5 });
+      });
       png = Buffer.from(rendered.png);
-    } finally {
-      await worker.terminate();
+    } catch (error) {
+      if (error?.name === 'AbortError' || this.disposed) return null;
+      throw error;
     }
     if (!this.jobs.has(id) || job.status !== 'done') return null;
     this.previewCache.set(key, png);
@@ -495,23 +779,21 @@ export class JobManager {
     return png;
   }
 
-  evictOldJobs() {
+  async evictOldJobs() {
     const now = Date.now();
     const finished = [...this.jobs.values()]
-      .filter((j) => ['done', 'error', 'cancelled'].includes(j.status))
-      .sort((a, b) => a.updatedAt - b.updatedAt);
-    const remove = (job) => {
+      .filter((j) => TERMINAL_STATUSES.has(j.status) && !this.running.has(j.id))
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+    const remove = async (job) => {
+      if (this.running.has(job.id) || !TERMINAL_STATUSES.has(job.status)) return;
       this.jobs.delete(job.id);
       for (const key of [...this.previewCache.keys()]) if (key.startsWith(`${job.id}:`)) this.previewCache.delete(key);
-      fsp.rm(job.dir, { recursive: true, force: true }).catch(() => {});
+      const target = path.resolve(job.dir);
+      if (target.startsWith(this.historyRoot + path.sep)) await fsp.rm(target, { recursive: true, force: true }).catch(() => {});
     };
-    for (const job of [...finished]) {
-      if (now - job.updatedAt > JOB_TTL_MS) remove(job);
-    }
-    while (this.jobs.size > MAX_JOBS) {
-      const old = finished.find((j) => this.jobs.has(j.id));
-      if (!old) break;
-      remove(old);
+    for (let i = 0; i < finished.length; i += 1) {
+      const job = finished[i];
+      if (now - job.updatedAt > this.historyTtlMs || i >= this.maxHistoryJobs) await remove(job);
     }
   }
 }

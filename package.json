@@ -1,9 +1,9 @@
 {
   "name": "dsh-retainpdf",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
-  "description": "DSH plugin: layout-preserving PDF translation directly reusing pinned upstream RetainPDF translation and Typst/pikepdf rendering algorithms, with local PP-OCRv6 OCR and DSH model routing.",
+  "description": "DSH plugin: layout-preserving PDF translation using pinned upstream RetainPDF engines (rpr_fit, Agent, refinement, Word), with parallel multi-task scheduling, persistent local task history, local PP-OCRv6 and DSH model routing.",
   "license": "MIT",
   "author": "azkbzxf",
   "repository": {
@@ -54,8 +54,8 @@
     "screenshots.json"
   ],
   "scripts": {
-    "check": "node --check index.js && node --check client.js && node --check scripts/smoke.mjs && node --check scripts/setup-upstream.mjs && node --check src/ocr.mjs && node --check src/layout.mjs && node --check src/pdfdoc.mjs && node --check src/translator.mjs && node --check src/jobs.mjs && node --check src/pipeline-worker.mjs && node --check src/worker-client.mjs && node --check src/dsh-gateway.mjs && node --check src/upstream.mjs && node --check src/options.mjs",
-    "test": "node scripts/smoke.mjs",
+    "check": "node --check index.js && node --check client.js && node --check scripts/smoke.mjs && node --check scripts/tasks-smoke.mjs && node --check scripts/setup-upstream.mjs && node --check src/ocr.mjs && node --check src/layout.mjs && node --check src/pdfdoc.mjs && node --check src/translator.mjs && node --check src/jobs.mjs && node --check src/pipeline-worker.mjs && node --check src/worker-client.mjs && node --check src/dsh-gateway.mjs && node --check src/upstream.mjs && node --check src/options.mjs",
+    "test": "node scripts/smoke.mjs && node scripts/tasks-smoke.mjs",
     "setup:upstream": "node scripts/setup-upstream.mjs",
     "postinstall": "node scripts/setup-upstream.mjs --if-needed --optional"
   },
