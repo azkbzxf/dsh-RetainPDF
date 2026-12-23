@@ -16,6 +16,7 @@ import { resolveTargetLanguage, buildBilingualMarkdown, TARGET_LANGUAGES, listCo
 import { ocrTestInfo } from './ocr.mjs';
 import { PipelineWorker } from './worker-client.mjs';
 import { runUpstreamPipeline, resolveRuntimeStatus, PLUGIN_ROOT } from './upstream.mjs';
+import { normalizeUpstreamOptions } from './options.mjs';
 
 const MAX_UPLOAD_BYTES = 120 * 1024 * 1024;
 const MAX_PAGES = 60;
@@ -106,7 +107,7 @@ export class JobManager {
     return {
       ok: true,
       service: 'dsh-retainpdf',
-      version: this.config.version || '2.0.0',
+      version: this.config.version || '2.1.0',
       ocr,
       upstream,
       modelsAvailable: models.available,
@@ -160,6 +161,7 @@ export class JobManager {
       downloads: {
         pdf: `${base}/file?job=${job.id}&kind=pdf`,
         markdown: `${base}/file?job=${job.id}&kind=markdown`,
+        ...(job.wordFile ? { word: `${base}/file?job=${job.id}&kind=word` } : {}),
       },
       stats: job.stats,
       warnings: job.warnings || [],
@@ -198,6 +200,7 @@ export class JobManager {
         mode: ['auto', 'force', 'off'].includes(meta.mode) ? meta.mode : 'auto',
         glossary: String(meta.glossary || '').slice(0, 8000),
         sessionId: meta.sessionId || '',
+        ...normalizeUpstreamOptions(meta),
       },
       pagesSpec: meta.pages || '1-3',
       mode: ['auto', 'force', 'off'].includes(meta.mode) ? meta.mode : 'auto',
@@ -339,7 +342,7 @@ export class JobManager {
       this.setProgress(job, { overall: 28, stage: 'translating', stageProgress: 0, totalBlocks, doneBlocks: 0, message: `共 ${totalBlocks} 个文本块，正在使用${job.selection.provider}/${job.selection.model}调用原版 RetainPDF 翻译引擎…` });
       const result = await runUpstreamPipeline({
         ctx: this.ctx,
-        selection: job.selection,
+      selection: job.selection,
         layouts: job.layouts,
         originalFile: job.inputFile,
         pages: pageNumbers,
@@ -348,6 +351,7 @@ export class JobManager {
         jobDir: job.dir,
         targetLanguage: target,
         glossary: job.options.glossary,
+        upstreamOptions: { translation: job.options.translation, render: job.options.render },
         modelLabel: `${job.selection.provider}/${job.selection.model}`,
         signal,
         onProgress: (event) => {
@@ -384,12 +388,25 @@ export class JobManager {
       const fit = result.fitSummary || {};
       const outputBytes = (await fsp.stat(outputFile)).size;
       job.outputFile = outputFile;
+      const wordFile = result.wordFile || '';
+      if (wordFile && wordFile.toLowerCase().endsWith('.docx')) {
+        try {
+          const wordStat = await fsp.stat(wordFile);
+          if (wordStat.isFile() && wordStat.size > 0) job.wordFile = wordFile;
+        } catch {}
+      }
+      if (!job.wordFile && (result.wordError || result.wordFile)) {
+        job.warnings.push(`原版 Word 导出未生成：${String(result.wordError || '文件不存在').slice(0, 300)}`);
+      }
       const markdown = buildBilingualMarkdown({ docName: job.filename, pages: job.layouts, targetCode: target, modelLabel: `${job.selection.provider}/${job.selection.model}` });
       const markdownFile = path.join(job.dir, 'bilingual.md');
       await fsp.writeFile(markdownFile, markdown, 'utf8');
       job.markdownFile = markdownFile;
       if (Number(fit.overflow_blocks) > 0) {
         job.warnings.push(`原版排版引擎报告 ${fit.overflow_blocks} 个文本块仍有溢出，建议缩小页数范围或检查超长段落。`);
+      }
+      if (result.requestedRefine && result.requestedRefine !== 'off' && !result.refineSummary?.mode) {
+        job.warnings.push(`已请求原版精修（${result.requestedRefine}），但本次未生成精修报告；详情见插件日志，译文已按原版流程渲染。`);
       }
       job.stats = {
         pages: job.layouts.length,
@@ -404,11 +421,21 @@ export class JobManager {
         skippedBlocks: Number(fit.overflow_blocks || 0),
         outputBytes,
         markdownBytes: Buffer.byteLength(markdown, 'utf8'),
+        wordBytes: job.wordFile ? (await fsp.stat(job.wordFile)).size : 0,
+        hasWord: Boolean(job.wordFile),
         elapsedMs: Date.now() - job.createdAt,
         targetLanguage: target,
         model: job.selection,
-        upstreamEngine: 'retainpdf-translation-classic + retainpdf-pipeline.render',
+        upstreamEngine: `${result.requestedEngine === 'agent' ? 'retainpdf-translation-agent' : 'retainpdf-translation-classic'} + retainpdf-pipeline.render`,
         upstreamRuntime: result.renderedPdf ? 'pinned f358e606' : 'unknown',
+        translationMode: result.requestedTranslationMode || 'fast',
+        preparation: result.requestedPreparation || 'off',
+        refineMode: result.requestedRefine || 'off',
+        refineSummary: result.refineSummary || null,
+        renderEngine: result.requestedRenderEngine || 'rpr_fit',
+        tablesMode: result.requestedTables || 'keep',
+        tablesSummary: result.tablesSummary || null,
+        tocMode: result.requestedToc || 'agent',
       };
       job.status = 'done';
       job.updatedAt = Date.now();
@@ -435,9 +462,14 @@ export class JobManager {
   async artifact(id, kind) {
     const job = this.jobs.get(id);
     if (!job || job.status !== 'done') return null;
-    const file = kind === 'markdown' ? job.markdownFile : job.outputFile;
+    const isMarkdown = kind === 'markdown';
+    const isWord = kind === 'word';
+    const file = isMarkdown ? job.markdownFile : isWord ? job.wordFile : job.outputFile;
     if (!file) return null;
-    return { file, downloadName: kind === 'markdown' ? `${job.filename.replace(/\.pdf$/i, '')}-bilingual.md` : `${job.filename.replace(/\.pdf$/i, '')}-retainpdf-${job.resolvedTarget}.pdf`, contentType: kind === 'markdown' ? 'text/markdown; charset=utf-8' : 'application/pdf' };
+    const baseName = job.filename.replace(/\.pdf$/i, '');
+    if (isMarkdown) return { file, downloadName: `${baseName}-bilingual.md`, contentType: 'text/markdown; charset=utf-8' };
+    if (isWord) return { file, downloadName: `${baseName}-retainpdf-${job.resolvedTarget}.docx`, contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+    return { file, downloadName: `${baseName}-retainpdf-${job.resolvedTarget}.pdf`, contentType: 'application/pdf' };
   }
 
   async preview(id, page, side) {

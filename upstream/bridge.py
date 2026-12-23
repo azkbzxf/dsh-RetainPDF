@@ -32,10 +32,21 @@ def configure_upstream_paths() -> None:
     root = os.environ.get("RETAINPDF_UPSTREAM_ROOT", "")
     if root:
         backend = Path(root) / "backend"
-        for rel in ("base", "math", "translation", "translation-classic", "pipeline"):
+        for rel in ("base", "math", "translation", "translation-classic", "pipeline", "translation-agent", "table-agent", "toc-agent"):
             candidate = str((backend / rel).resolve())
             if candidate not in sys.path:
                 sys.path.insert(0, candidate)
+    plugin_root = os.environ.get("RETAINPDF_PLUGIN_ROOT", "")
+    if plugin_root:
+        font_dir = Path(plugin_root) / "assets" / "fonts" / "source-han-serif"
+        regular = font_dir / "SourceHanSerifSC-Regular.otf"
+        bold = font_dir / "SourceHanSerifSC-Bold.otf"
+        if regular.is_file():
+            os.environ.setdefault("RETAIN_PDF_FONTS_DIR", str(font_dir))
+            os.environ.setdefault("RETAIN_PDF_FONT_PATH", str(regular))
+            os.environ.setdefault("RETAIN_PDF_TITLE_REGULAR_FONT_PATH", str(regular))
+            if bold.is_file():
+                os.environ.setdefault("RETAIN_PDF_TITLE_BOLD_FONT_PATH", str(bold))
 
 
 def build_selected_source(original_path: Path, page_numbers: list[int], destination: Path) -> None:
@@ -87,19 +98,46 @@ def assemble_final_pdf(original_path: Path, rendered_path: Path, page_numbers: l
 
 
 def build_glossary_entries(raw_text: str):
-    """Convert the workbench's ``source=target`` lines into upstream terms."""
+    """Convert workbench lines into upstream terms.
+
+    Basic: ``source=target``. Optional pipe modifiers mirror the upstream
+    GlossaryEntry contract: ``level=preserve|canonical|preferred``,
+    ``match=exact|regex|case_insensitive``, ``context=...`` and ``note=...``.
+    """
     from retainpdf_translation.services.terms import GlossaryEntry
 
     entries = []
     seen = set()
-    for raw_line in str(raw_text or "").splitlines():
+    for line_number, raw_line in enumerate(str(raw_text or "").splitlines(), start=1):
         line = raw_line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
-        source, target = (part.strip() for part in line.split("=", 1))
+        parts = [part.strip() for part in line.split("|")]
+        if "=" not in parts[0]:
+            continue
+        source, target = (part.strip() for part in parts[0].split("=", 1))
+        level = "preferred"
+        match_mode = "case_insensitive"
+        context = None
+        note = ""
+        for modifier in parts[1:]:
+            if "=" not in modifier:
+                continue
+            key, value = (part.strip() for part in modifier.split("=", 1))
+            key = key.lower()
+            if key == "level" and value in ("preserve", "canonical", "preferred"):
+                level = value
+            elif key in ("match", "match_mode") and value in ("exact", "regex", "case_insensitive"):
+                match_mode = value
+            elif key == "context" and value:
+                context = value
+            elif key == "note" and value:
+                note = value
+        if level == "preserve" and not target:
+            target = source
         if not source or not target:
             continue
-        key = (source.casefold(), target.casefold())
+        key = (source.casefold(), target.casefold(), level, match_mode, context or "")
         if key in seen:
             continue
         seen.add(key)
@@ -107,8 +145,10 @@ def build_glossary_entries(raw_text: str):
             GlossaryEntry(
                 source=source,
                 target=target,
-                level="preferred",
-                match_mode="case_insensitive",
+                level=level,
+                match_mode=match_mode,
+                context=context,
+                note=note,
             )
         )
     return entries
@@ -134,35 +174,88 @@ def run(plan_path: Path) -> int:
     # ---- Upstream translation engine (prompts, protection, validation, repair) ----
     from retainpdf_translation.workflow.execution import TranslationExecutionRequest, execute_translation_request
 
+    translation_options = dict(plan.get("translation") or {})
+    # Backward compatibility with the simple v2.0.0 bridge plan.
+    for key in ("mode", "workers", "batchSize"):
+        if key not in translation_options and key in plan:
+            translation_options[key] = plan.get(key)
+    engine = str(translation_options.get("engine") or "legacy")
+    translation_mode = str(translation_options.get("mode") or "fast")
+    preparation = str(translation_options.get("preparation") or "off")
+    context_mode = str(translation_options.get("contextMode") or "needed")
+    glossary_mode = str(translation_options.get("glossaryMode") or "matched")
+    memory_mode = str(translation_options.get("memoryMode") or "matched")
+    workers = max(1, min(8, int(translation_options.get("workers") or 1)))
+    batch_size = max(1, min(8, int(translation_options.get("batchSize") or 1)))
+    tables_mode = str(translation_options.get("tables") or "keep")
+    toc_mode = str(translation_options.get("toc") or "agent")
+    gateway_token = "dsh-local-gateway"
+    model_name = str(plan.get("model") or "dsh-selected-model")
+    gateway_url = str(plan["gatewayUrl"])
+    # Agent transport only selects its OpenAI adapter when the stage entry
+    # registered the connection. Our loopback gateway is OpenAI compatible.
+    from retainpdf_translation.llm.shared import model_wire
+
+    model_wire.register_connection(base_url=gateway_url, model=model_name, protocol="openai", thinking="auto")
     glossary_entries = build_glossary_entries(plan.get("glossary") or "")
+    from retainpdf_pipeline.translate.toc_stage import toc_fixed_translations_fn
+
+    fixed_translations_fn = toc_fixed_translations_fn(
+        mode=toc_mode,
+        output_dir=translated_dir,
+        api_key=gateway_token,
+        model=model_name,
+        base_url=gateway_url,
+        glossary_entries=glossary_entries,
+        skip_titles=False,
+    )
     request = TranslationExecutionRequest(
         source_json_path=doc_path,
         output_dir=translated_dir,
-        api_key="dsh-local-gateway",
+        api_key=gateway_token,
         start_page=0,
         end_page=len(page_numbers) - 1,
-        batch_size=max(1, int(plan.get("batchSize") or 1)),
-        workers=max(1, int(plan.get("workers") or 1)),
-        mode=str(plan.get("mode") or "fast"),
+        batch_size=batch_size,
+        workers=workers,
+        mode=translation_mode,
         math_mode="direct_typst",
         skip_title_translation=False,
-        model=str(plan.get("model") or "dsh-selected-model"),
-        base_url=str(plan["gatewayUrl"]),
+        model=model_name,
+        base_url=gateway_url,
         source_pdf_path=source_pdf,
         rule_profile_name="general_sci",
         glossary_name="DSH workbench glossary" if glossary_entries else "",
         glossary_inline_entry_count=len(glossary_entries),
         glossary_entries=glossary_entries,
-        context_mode="needed",
-        glossary_mode="matched",
-        memory_mode="matched",
+        context_mode=context_mode,
+        glossary_mode=glossary_mode,
+        memory_mode=memory_mode,
         invocation={"source": "dsh-retainpdf", "target_language": plan.get("targetLanguage") or "zh-CN"},
-        preparation="off",
-        engine="legacy",
+        preparation=preparation,
+        engine=engine,
+        fixed_translations_fn=fixed_translations_fn,
     )
-    emit("translating", 0.03, "原版翻译引擎正在翻译文本块…")
+    stage_label = "原版 Agent 翻译引擎" if engine == "agent" else "原版翻译引擎"
+    emit("translating", 0.03, f"{stage_label}正在翻译文本块…")
     execution = execute_translation_request(request)
-    emit("translating", 0.78, "原版翻译引擎已完成校验与提交，正在读取译文…", translatedItems=int(execution.get("translated_items") or 0))
+    emit("translating", 0.78, f"{stage_label}已完成校验与提交，正在读取译文…", translatedItems=int(execution.get("translated_items") or 0))
+    tables_summary = {}
+    if tables_mode == "translate":
+        emit("translating", 0.80, "原版表格 Agent 正在翻译表格…")
+        from retainpdf_pipeline.translate.tables_stage import translate_tables
+
+        tables_summary = translate_tables(
+            source_json_path=doc_path,
+            source_pdf_path=source_pdf,
+            output_dir=translated_dir,
+            api_key=gateway_token,
+            model=model_name,
+            base_url=gateway_url,
+            glossary_entries=glossary_entries,
+            start_page=0,
+            end_page=len(page_numbers) - 1,
+        )
+        execution["tables"] = tables_summary
 
     manifest_path = translated_dir / "translation-manifest.json"
     if not manifest_path.is_file():
@@ -192,8 +285,10 @@ def run(plan_path: Path) -> int:
             translated_count += 1
         translations[actual_page] = page_map
 
-    # ---- Upstream rendering engine (Typst layout fitting + pikepdf overlay) ----
-    emit("rendering", 0.80, "原版排版渲染引擎正在生成译文 PDF…")
+    # ---- Upstream render workflow (optional refine/editorial + layout + QA) ----
+    render_options = dict(plan.get("render") or {})
+    refine_mode = str(translation_options.get("refine") or "off")
+    emit("rendering", 0.81, "原版精修与排版引擎正在处理译文…" if refine_mode != "off" else "原版排版渲染引擎正在生成译文 PDF…")
     import retainpdf_base
     from retainpdf_pipeline.foundation.shared.stage_specs import RenderStageSpec
 
@@ -210,36 +305,43 @@ def run(plan_path: Path) -> int:
         "params": {
             "api_protocol": "openai",
             "base_url": str(plan["gatewayUrl"]),
-            "body_font_size_factor": 0.95,
-            "body_leading_factor": 1.08,
-            "compile_workers": 1,
-            "credential_ref": "",
+            "body_font_size_factor": float(render_options.get("bodyFontSizeFactor", 0.95)),
+            "body_leading_factor": float(render_options.get("bodyLeadingFactor", 1.08)),
+            "compile_workers": int(render_options.get("compileWorkers", 1)),
+            "credential_ref": "env:RETAINPDF_GATEWAY_TOKEN",
+            "engine": str(render_options.get("engine") or "rpr_fit"),
             "end_page": -1,
-            "font_unify_mode": "role_min",
+            "font_unify_mode": str(render_options.get("fontUnifyMode") or "role_min"),
             "inner_bbox_dense_shrink_x": 0.0,
             "inner_bbox_dense_shrink_y": 0.0,
             "inner_bbox_shrink_x": 0.0,
             "inner_bbox_shrink_y": 0.0,
-            "model": str(plan.get("model") or "dsh-selected-model"),
-            "pdf_compress_dpi": 0,
-            "render_mode": "auto",
-            "source_cleanup_strategy": "pikepdf_text_strip",
+            "model": model_name,
+            "pdf_compress_dpi": int(render_options.get("pdfCompressDpi", 0)),
+            "refine": {
+                "mode": refine_mode,
+                "trigger": "auto",
+                "max_items": int(translation_options.get("refineMaxItems", 300)),
+                "max_tokens": int(translation_options.get("refineMaxTokens", 400000)),
+            },
+            "render_mode": str(render_options.get("mode") or "auto"),
+            "source_cleanup_strategy": str(render_options.get("sourceCleanupStrategy") or "pikepdf_text_strip"),
             "start_page": 0,
             "thinking": "auto",
             "translated_pdf_name": "upstream-translated.pdf",
-            "typst_font_family": "Noto Sans SC",
+            "typst_font_family": str(render_options.get("fontFamily") or "Source Han Serif SC"),
         },
     }
     render_spec_path.write_text(json.dumps(render_spec, ensure_ascii=False, indent=2), encoding="utf-8")
     # Validate with the upstream contract before entering its workflow.
     RenderStageSpec.load(render_spec_path)
 
-    from retainpdf_pipeline.render.workflow import render_only
+    from retainpdf_pipeline.runtime.pipeline import render_only_pipeline
 
     old_argv = sys.argv
     try:
         sys.argv = ["render-only", "--spec", str(render_spec_path)]
-        render_only.main()
+        render_only_pipeline.main()
     finally:
         sys.argv = old_argv
 
@@ -249,6 +351,29 @@ def run(plan_path: Path) -> int:
     output_pdf.parent.mkdir(parents=True, exist_ok=True)
     assemble_final_pdf(original_pdf, rendered_pdf, page_numbers, output_pdf)
 
+    word_path = None
+    word_error = ""
+    try:
+        emit("rendering", 0.96, "原版排版导出器正在生成 Word 文档…")
+        from retainpdf_pipeline.render.output.word.exporter import export_layout_docx
+
+        word_target = (job_root.parent / "translated.docx").resolve()
+        export_layout_docx(
+            job_root=job_root,
+            output_path=word_target,
+            dpi=180,
+            font_family="Source Han Serif SC",
+            source_pdf=source_pdf,
+            translated_pdf=rendered_pdf,
+        )
+        if word_target.is_file():
+            word_path = word_target
+        else:
+            word_error = "upstream Word exporter did not write translated.docx"
+    except Exception as exc:  # Word export is optional; a failure must not hide the translated PDF
+        word_error = f"{type(exc).__name__}: {exc}"
+        print(f"word export skipped: {word_error}"[:1000], flush=True)
+
     fit_summary = {}
     fit_path = job_root / "artifacts" / "fit_report.v1.json"
     if fit_path.is_file():
@@ -256,6 +381,38 @@ def run(plan_path: Path) -> int:
             fit_summary = (json.loads(fit_path.read_text(encoding="utf-8")).get("summary") or {})
         except Exception:
             fit_summary = {}
+    refine_summary = {}
+    refine_report_path = job_root / "artifacts" / "refine_report.v1.json"
+    if refine_report_path.is_file():
+        try:
+            refine_report = json.loads(refine_report_path.read_text(encoding="utf-8"))
+            review = refine_report.get("review") if isinstance(refine_report.get("review"), dict) else {}
+            fix_summary = refine_report.get("fix_summary") if isinstance(refine_report.get("fix_summary"), dict) else {}
+            usage = refine_report.get("token_usage") if isinstance(refine_report.get("token_usage"), dict) else {}
+            editorial = refine_report.get("editorial") if isinstance(refine_report.get("editorial"), dict) else {}
+            refine_summary = {
+                "mode": refine_report.get("mode") or refine_mode,
+                "status": refine_report.get("status") or "",
+                "stoppedReason": refine_report.get("stopped_reason") or "",
+                "summary": {
+                    "reviewedItems": int(review.get("reviewed_item_count") or 0),
+                    "findings": int((review.get("summary") or {}).get("finding_count") or 0),
+                    "fixApplied": int(fix_summary.get("applied") or 0),
+                    "fixRejected": int(fix_summary.get("rejected") or 0),
+                    "requests": int(usage.get("requests") or 0),
+                },
+                "review": review.get("summary") or {},
+                "fix": fix_summary,
+                "tokenUsage": usage,
+                "has_editorial": bool(editorial),
+                "editorialSummary": {
+                    key: editorial.get(key)
+                    for key in ("rounds", "term_changes", "disputes", "escalated")
+                    if key in editorial
+                } if editorial else {},
+            }
+        except Exception:
+            refine_summary = {}
     emit("rendering", 1.0, "原版排版渲染已完成")
     result({
         "ok": True,
@@ -265,7 +422,18 @@ def run(plan_path: Path) -> int:
         "outputFile": str(output_pdf),
         "sourcePdf": str(source_pdf),
         "renderedPdf": str(rendered_pdf),
+        "wordFile": str(word_path) if word_path is not None else "",
+        "wordError": word_error,
         "fitSummary": fit_summary,
+        "refineSummary": refine_summary,
+        "requestedEngine": engine,
+        "requestedTranslationMode": translation_mode,
+        "requestedPreparation": preparation,
+        "requestedRefine": refine_mode,
+        "requestedRenderEngine": str(render_options.get("engine") or "rpr_fit"),
+        "requestedTables": tables_mode,
+        "requestedToc": toc_mode,
+        "tablesSummary": tables_summary if isinstance(tables_summary, dict) else {"status": str(tables_summary)},
         "warnings": [],
     })
     return 0

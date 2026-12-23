@@ -12,7 +12,7 @@ import { listConfiguredModels } from './src/translator.mjs';
 
 export const name = 'dsh-retainpdf';
 export const inject = [];
-export const VERSION = '1.0.0';
+export const VERSION = '2.1.0';
 export const ROUTE_PREFIX = '/plugins/dsh-retainpdf';
 const MAX_UPLOAD_BYTES = 120 * 1024 * 1024;
 const ENVELOPE_TYPE = 'application/vnd.dsh-retainpdf.job+pdf';
@@ -58,6 +58,8 @@ function optionsFromQuery(url, bodyJson = {}) {
     pages: get('pages', '1-3'),
     mode: get('mode', 'auto'),
     glossary: get('glossary', ''),
+    translation: bodyJson.translation,
+    render: bodyJson.render,
     sessionId: get('sessionId', get('session', '')),
   };
 }
@@ -150,14 +152,16 @@ export function apply(ctx, config = {}) {
 
     register('/file', 'GET', async (req, res, url) => {
       const id = url.searchParams.get('job');
-      const kind = url.searchParams.get('kind') === 'markdown' ? 'markdown' : 'pdf';
+      const requestedKind = url.searchParams.get('kind');
+      const kind = requestedKind === 'markdown' || requestedKind === 'word' ? requestedKind : 'pdf';
       const artifact = await manager.artifact(id, kind);
       if (!artifact) return sendError(res, 404, 'Artifact is not ready or the job has expired.', 'not-found');
       let bytes;
       try { bytes = await fsp.readFile(artifact.file); } catch { return sendError(res, 404, 'Artifact file is missing.', 'not-found'); }
+      const extension = kind === 'markdown' ? 'md' : kind === 'word' ? 'docx' : 'pdf';
       res.writeHead(200, {
         'content-type': artifact.contentType,
-        'content-disposition': `attachment; filename="retainpdf-output.${kind === 'markdown' ? 'md' : 'pdf'}"; filename*=UTF-8''${encodeURIComponent(artifact.downloadName)}`,
+        'content-disposition': `attachment; filename="retainpdf-output.${extension}"; filename*=UTF-8''${encodeURIComponent(artifact.downloadName)}`,
         'content-length': bytes.length,
         'cache-control': 'no-store',
       });

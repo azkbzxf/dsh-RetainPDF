@@ -9,11 +9,28 @@ upstream project is MIT-licensed, Copyright (c) 2026 RetainPDF contributors.
 
 - **RetainPDF Python packages** in `vendor/retain-pdf/backend/`:
   `retainpdf-translation`, `retainpdf-translation-classic`,
-  `retainpdf-pipeline`, `retainpdf-base` and `retainpdf-math`, pinned to
+  `retainpdf-pipeline`, `retainpdf-base`, `retainpdf-math`,
+  `retainpdf-translation-agent` (+ `_engine`), `retainpdf-table-agent`
+  (+ `_engine`) and `retainpdf-toc-agent` (+ `_engine`), pinned to
   [commit `f358e606185c823505c5e00d33b9e2cdbba29d51`](https://github.com/wxyhgk/retain-pdf/tree/f358e606185c823505c5e00d33b9e2cdbba29d51)
   (date 2026-12-03). Source is vendored unmodified except for omitted
   `__pycache__` files; see `vendor/retain-pdf/UPSTREAM.json`. Licensed under
   the MIT License, Copyright (c) 2026 RetainPDF contributors.
+- **rpr rendering engine** (`vendor/retain-pdf/backend/rendering-engine/`):
+  copied from the same upstream commit's `backend/rendering-engine`, which
+  mirrors [`retain-pdf-rendering`](https://github.com/wxyhgk/retain-pdf-rendering)
+  commit `aba7be899676190c3e6b64ebbc2d85f9c7335be9` (see its `UPSTREAM` and
+  `engine/COMMIT`). MIT License; the upstream `engine/LICENSE` is retained.
+  Runtime Node dependencies are pinned to `fontkit 2.0.4` and
+  `mathjax-full 3.2.2` in the plugin `package.json`.
+- **retainpdf2doc / VisualTeX** (`vendor/retain-pdf/backend/packages/retainpdf2doc/`):
+  copied from the upstream commit; MIT package with vendored VisualTeX
+  (`LICENSE-VISUALTEX`, `NOTICE.md`) and Latin Modern Math fonts/notices
+  (`vendor/retainpdf2doc/assets/fonts/GUST-FONT-LICENSE.txt`,
+  `MANIFEST-Latin-Modern-Math.txt`, `README-Latin-Modern-Math.txt`).
+  `dist/cli.mjs` and `dist/index.mjs` are generated locally by its upstream
+  `scripts/build.mjs`; the bundles inline its dependencies including
+  `mathjax-full` (Apache-2.0), `fflate` (MIT) and `@xmldom/xmldom` (MIT).
 - **RetainPDF brand mark and app icon** (`icon.svg`, `assets/icon-180.png`,
   `assets/icon-512.png`, and the in-app vector mark in `client.js`): adapted
   from the upstream logo and app icon (`frontend/desktop/svg/RetainPDF_1024x1024.svg`
@@ -49,6 +66,11 @@ SOFTWARE.
   (http://www.adobe.com/), with Reserved Font Name "Source". Licensed under
   the SIL Open Font License, Version 1.1. Complete text:
   `assets/OFL-NotoSansSC.txt`.
+- **Source Han Serif SC** (`assets/fonts/source-han-serif/SourceHanSerifSC-Regular.otf`
+  and `SourceHanSerifSC-Bold.otf`): unmodified Adobe Source Han Serif 2.003R
+  fonts copied from pinned upstream `resources/fonts`; licensed under SIL
+  Open Font License 1.1. Complete text and SHA-256 manifest:
+  `assets/fonts/source-han-serif/LICENSE-OFL-1.1.txt` and `README.md`.
 - **Typst packages** in `upstream/typst-cache/preview/`:
   - `cmarker` 0.1.10, MIT, Copyright 2023 Sabrina Jewson; its `LICENSE` file
     is kept beside the package.
@@ -67,7 +89,12 @@ generation) after v2 removed the JS PDF writer.
 | `onnxruntime-node` | 1.31.1 | MIT | https://github.com/microsoft/onnxruntime |
 | `pdfjs-dist` | 4.10.38 | Apache-2.0 | https://github.com/mozilla/pdf.js |
 | `yaml` | 2.8.1 | ISC | https://github.com/eemeli/yaml |
+| `fontkit` | 2.0.4 | MIT | https://github.com/foliojs/fontkit |
+| `mathjax-full` | 3.2.2 | Apache-2.0 | https://github.com/mathjax/MathJax-src |
 | `pdf-lib` (dev/test only) | 1.17.1 | MIT | https://github.com/Hopding/pdf-lib |
+| `esbuild` (dev/build only) | 0.28.0 | MIT | https://github.com/evanw/esbuild |
+| `fflate` (dev/build only; bundled into retainpdf2doc dist) | 0.8.2 | MIT | https://github.com/101arrowz/fflate |
+| `@xmldom/xmldom` (dev/build only; bundled into retainpdf2doc dist) | 0.9.10 | MIT | https://github.com/xmldom/xmldom |
 
 ## Python and Typst runtime installed by `scripts/setup-upstream.mjs`
 

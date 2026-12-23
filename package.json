@@ -1,6 +1,6 @@
 {
   "name": "dsh-retainpdf",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "description": "DSH plugin: layout-preserving PDF translation directly reusing pinned upstream RetainPDF translation and Typst/pikepdf rendering algorithms, with local PP-OCRv6 OCR and DSH model routing.",
@@ -41,6 +41,7 @@
     "scripts/setup-upstream.mjs",
     "assets/NotoSansSC-VF.ttf",
     "assets/OFL-NotoSansSC.txt",
+    "assets/fonts/source-han-serif",
     "assets/icon-180.png",
     "assets/icon-512.png",
     "cordis.patch.yml",
@@ -53,7 +54,7 @@
     "screenshots.json"
   ],
   "scripts": {
-    "check": "node --check index.js && node --check client.js && node --check scripts/smoke.mjs && node --check scripts/setup-upstream.mjs && node --check src/ocr.mjs && node --check src/layout.mjs && node --check src/pdfdoc.mjs && node --check src/translator.mjs && node --check src/jobs.mjs && node --check src/pipeline-worker.mjs && node --check src/worker-client.mjs && node --check src/dsh-gateway.mjs && node --check src/upstream.mjs",
+    "check": "node --check index.js && node --check client.js && node --check scripts/smoke.mjs && node --check scripts/setup-upstream.mjs && node --check src/ocr.mjs && node --check src/layout.mjs && node --check src/pdfdoc.mjs && node --check src/translator.mjs && node --check src/jobs.mjs && node --check src/pipeline-worker.mjs && node --check src/worker-client.mjs && node --check src/dsh-gateway.mjs && node --check src/upstream.mjs && node --check src/options.mjs",
     "test": "node scripts/smoke.mjs",
     "setup:upstream": "node scripts/setup-upstream.mjs",
     "postinstall": "node scripts/setup-upstream.mjs --if-needed --optional"
@@ -77,11 +78,16 @@
   },
   "dependencies": {
     "@napi-rs/canvas": "0.1.80",
+    "fontkit": "2.0.4",
+    "mathjax-full": "3.2.2",
     "onnxruntime-node": "1.31.1",
     "pdfjs-dist": "4.10.38",
     "yaml": "2.8.1"
   },
   "devDependencies": {
+    "@xmldom/xmldom": "0.9.10",
+    "esbuild": "0.28.0",
+    "fflate": "0.8.2",
     "pdf-lib": "1.17.1"
   }
 }

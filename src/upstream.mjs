@@ -11,6 +11,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { startDshGateway } from './dsh-gateway.mjs';
+import { normalizeUpstreamOptions } from './options.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const PLUGIN_ROOT = path.resolve(HERE, '..');
@@ -177,7 +178,7 @@ export async function resolveRuntimeStatus() {
  * gateway) and the upstream Typst/pikepdf renderer, then return translated
  * text keyed by the plugin's original block ids.
  */
-export async function runUpstreamPipeline({ ctx, selection, layouts, originalFile, pages, docName, pageNumbers, jobDir, targetLanguage, glossary, modelLabel, signal, onProgress = () => {} }) {
+export async function runUpstreamPipeline({ ctx, selection, layouts, originalFile, pages, docName, pageNumbers, jobDir, targetLanguage, glossary, upstreamOptions = {}, modelLabel, signal, onProgress = () => {} }) {
   const status = await resolveRuntimeStatus();
   if (!status.ready) {
     const missing = Object.entries(status.checks).filter(([, ok]) => !ok).map(([name]) => name);
@@ -195,6 +196,7 @@ export async function runUpstreamPipeline({ ctx, selection, layouts, originalFil
   await fsp.writeFile(docPath, JSON.stringify(document, null, 2), 'utf8');
 
   const planPath = path.join(jobRoot, 'specs', 'bridge.plan.json');
+  const checked = normalizeUpstreamOptions(upstreamOptions);
   const plan = {
     jobRoot,
     docPath,
@@ -207,9 +209,11 @@ export async function runUpstreamPipeline({ ctx, selection, layouts, originalFil
     glossary: glossary || '',
     selection: { provider: selection.provider, model: selection.model, label: modelLabel || `${selection.provider}/${selection.model}` },
     model: selection.model,
-    workers: 1,
-    batchSize: 1,
-    mode: 'fast',
+    translation: checked.translation,
+    render: checked.render,
+    workers: checked.translation.workers,
+    batchSize: checked.translation.batchSize,
+    mode: checked.translation.mode,
   };
   await fsp.writeFile(planPath, JSON.stringify(plan, null, 2), 'utf8');
 
@@ -225,11 +229,21 @@ export async function runUpstreamPipeline({ ctx, selection, layouts, originalFil
     PYTHONDONTWRITEBYTECODE: '1',
     PYTHONPATH: path.join(runtime.upstreamRoot, 'backend', 'pipeline'),
     TYPST_BIN: runtime.typst,
-    RETAIN_PDF_TYPST_FONT_DIRS: path.join(PLUGIN_ROOT, 'assets'),
+    RETAIN_PDF_TYPST_FONT_DIRS: [path.join(PLUGIN_ROOT, 'assets'), path.join(PLUGIN_ROOT, 'assets', 'fonts', 'source-han-serif')].join(path.delimiter),
+    RETAIN_PDF_FONTS_DIR: path.join(PLUGIN_ROOT, 'assets', 'fonts', 'source-han-serif'),
+    RETAIN_PDF_FONT_PATH: path.join(PLUGIN_ROOT, 'assets', 'fonts', 'source-han-serif', 'SourceHanSerifSC-Regular.otf'),
+    RETAIN_PDF_TITLE_BOLD_FONT_PATH: path.join(PLUGIN_ROOT, 'assets', 'fonts', 'source-han-serif', 'SourceHanSerifSC-Bold.otf'),
+    RETAIN_PDF_TITLE_REGULAR_FONT_PATH: path.join(PLUGIN_ROOT, 'assets', 'fonts', 'source-han-serif', 'SourceHanSerifSC-Regular.otf'),
     RETAIN_PDF_TYPST_COMPILE_TIMEOUT_SECONDS: '300',
     RETAINPDF_TYPST_PACKAGE_CACHE: runtime.packageCache,
     RETAINPDF_UPSTREAM_ROOT: runtime.upstreamRoot,
     RETAINPDF_PLUGIN_ROOT: PLUGIN_ROOT,
+    RETAIN_RPR_ENGINE_DIR: path.join(PLUGIN_ROOT, 'runtime', 'rpr-engine'),
+    RETAINPDF_NODE_BIN: process.env.RETAINPDF_NODE_BIN || process.execPath,
+    RETAIN_RPR_ENGINE_OUTPUT: 'pdf',
+    RETAIN_RPR_ENGINE_TIMEOUT_SECONDS: '600',
+    RETAINPDF2DOC_CLI: path.join(runtime.upstreamRoot, 'backend', 'packages', 'retainpdf2doc', 'dist', 'cli.mjs'),
+    RETAINPDF_GATEWAY_TOKEN: 'dsh-local-gateway',
     OUTPUT_ROOT: path.join(jobRoot, 'state'),
   };
   try {

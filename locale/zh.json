@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "RetainPDF · 文档翻译",
-    "description": "在会话标题栏点击 RetainPDF，拖入 PDF，选择页码（默认前 3 页，不足则全部；每任务最多 60 页，文件不超过 120 MB）与文字识别方式。本地用 PP-OCRv6 识别扫描页；翻译与排版直接运行固定版本的原版 RetainPDF 算法（MIT），并通过 DSH 已配置的模型路由调用模型，插件不保存 API Key。原版引擎负责提示词、占位符保护、校验修复与 Typst/pikepdf 写回，完成后提供原文/译文并排对照、译文 PDF 与双语 Markdown 下载。首次安装会用 uv 准备 Python 3.11/Typst 运行时（约 140–200 MB）。",
+    "description": "在会话标题栏点击 RetainPDF，拖入 PDF 即可用 DSH 已配置的模型翻译并保留版式，不保存 API Key；扫描页由本地 PP-OCRv6 识别。直接复用固定版本的原版 RetainPDF（MIT）：Fast/科研模式、译前术语与风格准备、上下文/术语/记忆注入、Legacy 与 Agent 翻译、审校/定点修复/编辑部精修、原版 rpr_fit 自研排版与 Typst 回退、图片压缩等渲染选项，并导出译文 PDF、版式 Word 与双语 Markdown。首次安装用 uv 准备 Python 3.11 运行时并随插件提供原版 rpr 引擎（约 160–260 MB）。",
     "detail": "docs/DETAIL.zh.md"
   }
 }

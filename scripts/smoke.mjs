@@ -21,6 +21,7 @@ import { ocrTestInfo } from '../src/ocr.mjs';
 import { PipelineWorker } from '../src/worker-client.mjs';
 import { toUpstreamPage, runUpstreamPipeline, resolveRuntimeStatus } from '../src/upstream.mjs';
 import { startDshGateway } from '../src/dsh-gateway.mjs';
+import { normalizeUpstreamOptions } from '../src/options.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
@@ -68,6 +69,30 @@ assert.equal(resolveTargetLanguage('zh-CN', [{ text: 'hello' }]), 'zh-CN');
 assert.equal(resolveTargetLanguage('auto', [{ text: '这是一段关于气候变化与生物多样性的中文摘要。' }]), 'zh-CN');
 assert.equal(resolveTargetLanguage('auto', [{ text: 'Climate change threatens global biodiversity.' }]), 'zh-CN');
 
+// Upstream option validation/defaults (invalid metadata falls back safely).
+const checkedOptions = normalizeUpstreamOptions({
+  translation: { engine: 'agent', mode: 'sci', preparation: 'editorial', contextMode: 'all', glossaryMode: 'off', memoryMode: 'broad', workers: 3, batchSize: 2, refine: 'review_and_fix', refineMaxItems: 12, refineMaxTokens: 5000, tables: 'translate', toc: 'translate', bad: 'ignored' },
+  render: { engine: 'rpr_fit', mode: 'overlay', bodyFontSizeFactor: 1.02, bodyLeadingFactor: 1.12, fontUnifyMode: 'off', sourceCleanupStrategy: 'typst_fill', pdfCompressDpi: 144, compileWorkers: 2, bad: 'ignored' },
+});
+assert.equal(checkedOptions.translation.engine, 'agent');
+assert.equal(checkedOptions.translation.mode, 'sci');
+assert.equal(checkedOptions.translation.preparation, 'editorial');
+assert.equal(checkedOptions.translation.refine, 'review_and_fix');
+assert.equal(checkedOptions.translation.workers, 3);
+assert.equal(checkedOptions.translation.tables, 'translate');
+assert.equal(checkedOptions.translation.toc, 'translate');
+assert.equal(checkedOptions.render.engine, 'rpr_fit');
+assert.equal(checkedOptions.render.pdfCompressDpi, 144);
+assert.equal(checkedOptions.render.sourceCleanupStrategy, 'typst_fill');
+const fallbackOptions = normalizeUpstreamOptions({ translation: { engine: 'bogus', mode: 'invalid', workers: 999, refine: 'nope' }, render: { engine: 'bogus', pdfCompressDpi: -1, bodyFontSizeFactor: 'NaN' } });
+assert.equal(fallbackOptions.translation.engine, 'legacy');
+assert.equal(fallbackOptions.translation.mode, 'fast');
+assert.equal(fallbackOptions.translation.workers, 1);
+assert.equal(fallbackOptions.translation.refine, 'off');
+assert.equal(fallbackOptions.render.engine, 'rpr_fit');
+assert.equal(fallbackOptions.render.pdfCompressDpi, 0);
+assert.equal(fallbackOptions.render.bodyFontSizeFactor, 0.95);
+
 // Adapter contract: normalized document uses upstream top-left PDF geometry
 // and upstream translatable body roles.
 const normalized = toUpstreamPage({
@@ -92,6 +117,13 @@ assert.match(upstreamLicense, /MIT License/);
 const upstreamMeta = JSON.parse(await fs.readFile(path.join(root, 'vendor', 'retain-pdf', 'UPSTREAM.json'), 'utf8'));
 assert.equal(upstreamMeta.commit, 'f358e606185c823505c5e00d33b9e2cdbba29d51');
 assert.equal(upstreamMeta.license, 'MIT');
+assert.ok(upstreamMeta.vendoredPackages.includes('retainpdf_translation_agent'));
+assert.ok(upstreamMeta.vendoredPackages.includes('retainpdf_toc_agent'));
+const engineMeta = await fs.readFile(path.join(root, 'vendor', 'retain-pdf', 'backend', 'rendering-engine', 'UPSTREAM'), 'utf8');
+assert.match(engineMeta, /commit=aba7be899676190c3e6b64ebbc2d85f9c7335be9/, 'native rpr engine must come from the pinned upstream commit');
+await fs.access(path.join(root, 'vendor', 'retain-pdf', 'backend', 'packages', 'retainpdf2doc', 'dist', 'cli.mjs'));
+await fs.access(path.join(root, 'assets', 'fonts', 'source-han-serif', 'SourceHanSerifSC-Regular.otf'));
+await fs.access(path.join(root, 'assets', 'fonts', 'source-han-serif', 'SourceHanSerifSC-Bold.otf'));
 
 // 3. Model catalog filter ---------------------------------------------------
 const fakeCtx = {
@@ -134,8 +166,22 @@ try {
         async *stream(options) {
           const user = options.messages?.flatMap((m) => m.content || []).map((c) => c.text || '').join('\n') || '';
           capturedPrompts.push({ system: options.system || '', user, provider: options.provider, model: options.model });
-          const pieces = ['原版管线中文译文。', '第二段落译文。'];
-          yield { type: 'text-delta', text: pieces.join('') };
+          const system = options.system || '';
+          let reply = '原版管线中文译文。第二段落译文。';
+          if (system.includes('submit_reading')) {
+            reply = JSON.stringify({ genre: 'scientific article', name_policy: 'keep', style: 'accurate concise Chinese', terms: [], headings: [], book_title: '' });
+          } else if (system.includes('submit_review')) {
+            reply = '{"issues":[]}';
+          } else if (system.includes('译文审校员')) {
+            reply = '{"findings":[]}';
+          } else if (system.includes('学术文档的翻译 agent')) {
+            let request = {};
+            try { request = JSON.parse(user); } catch {}
+            const ids = Array.isArray(request.required_ids) && request.required_ids.length ? request.required_ids : ['p001-b000'];
+            reply = ids.map((id) => `@@ ${id}\n原版管线中文译文。`).join('\n\n');
+          }
+          yield { type: 'text-delta', text: reply.slice(0, 6) };
+          yield { type: 'text-delta', text: reply.slice(6) };
           yield { type: 'finish', reason: { kind: 'stop' } };
         },
       };
@@ -186,6 +232,16 @@ try {
     assert.ok(pipeline.translatedBlocks >= 3);
     assert.ok(Object.values(pipeline.translations['1']).some((text) => text.includes('原版管线中文译文')));
     assert.ok(pipeline.fitSummary.blocks >= 3);
+    assert.equal(pipeline.requestedRenderEngine, 'rpr_fit');
+    assert.equal(pipeline.wordError, '', `upstream Word export should succeed: ${pipeline.wordError}`);
+    assert.ok(pipeline.wordFile, 'upstream Word export should produce translated.docx');
+    const wordBytes = await fs.readFile(pipeline.wordFile);
+    assert.equal(wordBytes.subarray(0, 2).toString('latin1'), 'PK', 'Word export must be an OOXML zip package');
+    const docxProbe = spawnSync(runtimeStatus.runtime.python, ['-c', "import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); xml=z.read('word/document.xml').decode('utf-8'); print('has_text', '原版管线中文译文' in xml); print('entries', len(z.namelist()))", pipeline.wordFile], { encoding: 'utf8', env: { ...process.env, PYTHONUTF8: '1' } });
+    assert.equal(docxProbe.status, 0, docxProbe.stderr || docxProbe.stdout);
+    assert.match(docxProbe.stdout, /has_text True/);
+    const pipelineSummary = JSON.parse(await fs.readFile(path.join(tempDir, 'upstream-job', 'artifacts', 'pipeline_summary.json'), 'utf8'));
+    assert.equal(pipelineSummary.render_engine.effective, 'rpr_fit', `native rpr_fit engine must not fall back: ${JSON.stringify(pipelineSummary.render_engine)}`);
     assert.ok(capturedPrompts.length >= 1, 'upstream translation engine must call the DSH gateway');
     assert.ok(capturedPrompts.some((p) => p.user.includes('【当前原文开始】') && p.user.includes('翻译')), 'prompt must come from upstream RetainPDF');
     const outputFile = pipeline.outputFile;
@@ -201,6 +257,37 @@ try {
     const png = await worker.request('renderPng', { file: outputFile, pageNumber: 1, scale: 1 });
     assert.equal(Buffer.from(png.png).subarray(1, 4).toString('latin1'), 'PNG');
     assert.ok(png.png.length > 4000, 'rendered translated page should contain visible text');
+
+    // Upstream agent engine + render-time review + native rpr_fit + Word export.
+    capturedPrompts.length = 0;
+    const advancedDir = path.join(tempDir, 'advanced-job');
+    await fs.mkdir(advancedDir, { recursive: true });
+    const advanced = await runUpstreamPipeline({
+      ctx: mockCtx,
+      selection: { provider: 'demo', model: 'deepseek-test' },
+      layouts: [layout],
+      originalFile: sourceFile,
+      pages: [1],
+      docName: 'source.pdf',
+      pageNumbers: [1],
+      jobDir: advancedDir,
+      targetLanguage: 'zh-CN',
+      glossary: 'RetainPDF=保留排版|level=preferred|note=产品名\nlayout=版式|level=canonical|context=typography',
+      upstreamOptions: { translation: { engine: 'agent', refine: 'review_only', preparation: 'off' }, render: { engine: 'rpr_fit', pdfCompressDpi: 0, bodyFontSizeFactor: 0.95, bodyLeadingFactor: 1.08 } },
+      modelLabel: 'demo/deepseek-test',
+      signal: new AbortController().signal,
+      onProgress: () => {},
+    });
+    assert.equal(advanced.requestedEngine, 'agent');
+    assert.equal(advanced.requestedRefine, 'review_only');
+    assert.equal(advanced.refineSummary.mode, 'review_only');
+    assert.equal(advanced.refineSummary.status, 'completed');
+    assert.ok(advanced.refineSummary.summary.reviewedItems >= 1, 'upstream reviewer should process at least one item');
+    assert.ok(Object.values(advanced.translations['1']).some((text) => text.includes('原版管线中文译文')));
+    assert.ok(advanced.wordFile);
+    assert.ok(capturedPrompts.some((p) => p.system.includes('通读员兼术语专员')), 'agent engine should call upstream reader');
+    assert.ok(capturedPrompts.some((p) => p.system.includes('学术文档的翻译 agent')), 'agent engine should call upstream translator');
+    assert.ok(capturedPrompts.some((p) => p.system.includes('译文审校员')), 'refine should call upstream reviewer');
 
     // A shifted MediaBox/CropBox origin is normalised to the visible box.
     const shiftedDoc = await PDFDocument.create();
@@ -268,4 +355,4 @@ try {
   await fs.rm(tempDir, { recursive: true, force: true });
 }
 
-console.log('smoke ok: manifest, vendored upstream metadata, DSH gateway, upstream translation + Typst render and OCR extraction passed.');
+console.log('smoke ok: manifest, options, DSH gateway, legacy + agent translation, review-only refine, native rpr_fit rendering, Word export and OCR extraction passed.');

@@ -6,9 +6,23 @@
     "retainpdf_math",
     "retainpdf_translation",
     "retainpdf_translation_classic",
+    "retainpdf_translation_agent",
+    "retainpdf_translation_agent_engine",
+    "retainpdf_table_agent",
+    "retainpdf_table_agent_engine",
+    "retainpdf_toc_agent",
+    "retainpdf_toc_agent_engine",
     "retainpdf_pipeline"
   ],
+  "vendoredComponents": [
+    "backend/rendering-engine (retain-pdf-rendering@aba7be899676190c3e6b64ebbc2d85f9c7335be9, MIT)",
+    "backend/packages/retainpdf2doc (VisualTeX vendor notices retained; dist built locally from upstream src)"
+  ],
   "modified": false,
+  "generatedArtifacts": [
+    "backend/packages/retainpdf2doc/dist/cli.mjs",
+    "backend/packages/retainpdf2doc/dist/index.mjs"
+  ],
   "license": "MIT",
   "upstream": "https://github.com/wxyhgk/retain-pdf"
 }
