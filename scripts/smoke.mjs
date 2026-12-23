@@ -70,6 +70,11 @@ assert.ok(hasValidPlaceholders('⟦0⟧ ⟦1⟧ ⟦2⟧', 3));
 assert.ok(!hasValidPlaceholders('⟦1⟧ ⟦0⟧ ⟦2⟧', 3), 'reordered placeholders are rejected');
 assert.ok(!hasValidPlaceholders('⟦0⟧ ⟦1⟧ ⟦2⟧ ⟦2⟧', 3), 'duplicated placeholders are rejected');
 assert.deepEqual(missingTokens('⟦0⟧ and ⟦2⟧', 3), [1]);
+const richMath = 'Given $$E=mc^2$$ and \\begin{equation}a=b\\end{equation}, let \\alpha + \\frac{x}{y} stay inline with `npm test` [3].';
+const richMasked = protectText(richMath);
+assert.ok(richMasked.tokens.length >= 5, 'display math, environments, LaTeX commands and inline code must be protected');
+assert.equal(restoreText(richMasked.masked, richMasked.tokens), richMath);
+assert.ok(!/E=mc|\\alpha|\\frac|npm test/.test(richMasked.masked), 'protected formulas and code must not leak into translatable text');
 
 assert.equal(resolveTargetLanguage('zh-CN', [{ text: 'hello' }]), 'zh-CN');
 assert.equal(resolveTargetLanguage('auto', [{ text: '这是一段关于气候变化与生物多样性的中文摘要。' }]), 'en');

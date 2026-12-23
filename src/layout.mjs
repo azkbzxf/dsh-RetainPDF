@@ -231,6 +231,11 @@ function blockIsWorthTranslating(text) {
   if (math / Math.max(1, letters) > 0.32 && letters < 35) return false;
   // Single Latin letters surrounded by math punctuation are equation labels.
   if (letters <= 3 && math > 0) return false;
+  // Source-code and markup blocks are kept verbatim instead of being sent to
+  // the translator, as machine identifiers and syntax are not prose.
+  const codeSignals = (text.match(/=>|->|::|===?|!==?|&&|\|\||;\s|[{}[\]]|\(\)|[A-Za-z_]\w*\(/g) || []).length;
+  const codeKeyword = /\b(?:function|def|class|const|let|var|return|import|from|public|private|static|void|console|printf|include|SELECT|INSERT|UPDATE|DELETE)\b/.test(text);
+  if ((codeKeyword && codeSignals >= 2) || (codeSignals / Math.max(1, letters) > 0.14 && letters < 160)) return false;
   return true;
 }
 
@@ -393,9 +398,15 @@ function mergeSameBaseline(lines, pageWidth) {
 export function protectText(text) {
   const tokens = [];
   const patterns = [
+    /```[\s\S]*?```/g,
+    /\$\$[\s\S]*?\$\$/g,
+    /\\begin\{([A-Za-z*]+)\}[\s\S]*?\\end\{\1\}/g,
     /\$[^$\n]+?\$/g,
     /\\\([\s\S]*?\\\)/g,
     /\\\[[\s\S]*?\\\]/g,
+    // Bare LaTeX commands such as \alpha, \frac{a}{b} or \ce{CO2} that occur
+    // without surrounding dollar signs in extracted academic text.
+    /\\[A-Za-z]+(?:\s*\*?(?:\s*\[[^\]]*\])?(?:\s*\{[^{}]*\})*)?/g,
     /`[^`\n]+`/g,
     /https?:\/\/[^\s<>()]+/g,
     /\b10\.\d{4,9}\/[^\s]+/g,
