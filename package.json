@@ -1,6 +1,6 @@
 {
   "name": "dsh-retainpdf",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "type": "module",
   "description": "DSH plugin: layout-preserving PDF translation with local PP-OCRv6 OCR, models already configured in DeepSeek Harness, and side-by-side preview.",

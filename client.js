@@ -366,22 +366,23 @@ window.__ModuleLoader__.load({
     function isTerminal(status) { return status === 'done' || status === 'error' || status === 'cancelled'; }
 
     // ----------------------------------------------------------------- icons --
+    // Original RetainPDF brand mark (folded page + R + reading lines), adapted
+    // from wxyhgk/retain-pdf's MIT-licensed app-icon vector. Kept as one crisp
+    // vector tile so it stays sharp in both the DSH header and plugin cards.
+    const RETAINPDF_MARK = [
+      'M604.809951,219.494033 C575.49689,219.494033 565.340707,194.29117 565.340707,178.53938 L565.340707,0 L67.4443679,0 C23.170698,0 0,35.0548926 0,64.5536993 L0,727.847257 C0,769.088304 37.8272288,792 69.9378024,792 L715.798202,792 C760.071875,792 792,762.272074 792,724.639617 L792,214.109785 L604.809951,219.207637 L604.809951,219.494033 Z M746.889764,705.389268 C746.889764,731.703065 721.416153,746.22294 702.125458,746.22294 L92.3663896,746.22294 C62.9975437,746.22294 49.8897638,721.578093 49.8897638,706.501903 L49.8897638,96.7784508 C49.8897638,73.6912945 68.8713129,56.2229402 91.3152938,56.2229402 L527.705429,56.2229402 L527.705429,197.471831 C527.705429,239.362503 567.832549,259.668074 606.723083,259.668074 L746.889764,259.668074 L746.889764,705.333637 L746.889764,705.389268 Z',
+      'M630.121047,187 L792,187 L600,0 L600,146.398263 C600,170.121278 612.603433,187 630.121047,187 Z',
+      'M392.389425,492.950126 L499,492.950126 L392.918364,364.282021 C438.99482,344.859321 463.737405,301.989395 463.737405,259.11947 C463.737405,202.542833 420.658271,142 341.963916,142 L170,142 L170,494 L254.806538,494 L254.806538,373.322618 L308.699535,373.322618 L397.44373,493.066775 L392.389425,492.950126 L392.389425,492.950126 Z M254.806538,202.776139 L329.15184,202.776139 C367.823151,202.776139 384.220257,236.255509 384.220257,261.160895 C384.220257,290.382436 361.064487,318.145816 330.738657,318.145816 L254.806538,318.145816 L254.806538,202.776139 L254.806538,202.776139 Z',
+      'M659 580 L170 580 L170 613 L659 613 Z',
+      'M452 667 L172 667 L172 695 L452 695 Z',
+    ];
     function LogoMark({ size = 26 }) {
-      const uid = `rp${React.useId().replace(/:/g, '')}`;
-      return h('svg', { width: size, height: size, viewBox: '0 0 64 64', 'aria-hidden': true, className: 'rp-logo' },
-        h('defs', null,
-          h('linearGradient', { id: `${uid}bg`, x1: 0, y1: 0, x2: 1, y2: 1 }, h('stop', { offset: '0', stopColor: '#1b7a8c' }), h('stop', { offset: '1', stopColor: '#0b3040' })),
-          h('linearGradient', { id: `${uid}badge`, x1: 0, y1: 0, x2: 1, y2: 1 }, h('stop', { offset: '0', stopColor: '#ff9a72' }), h('stop', { offset: '1', stopColor: '#e9563f' })),
+      return h('svg', { width: size, height: size, viewBox: '0 0 36 36', 'aria-hidden': true, className: 'rp-logo' },
+        h('rect', { x: 0, y: 0, width: 36, height: 36, rx: 8, fill: '#ffffff' }),
+        h('rect', { x: 0.3, y: 0.3, width: 35.4, height: 35.4, rx: 7.7, fill: 'none', stroke: '#0f172a', strokeOpacity: 0.12, strokeWidth: 0.6 }),
+        h('g', { transform: 'translate(4.1836 4.0781) scale(0.03515625)', fill: '#0a0a0a', stroke: '#0a0a0a', strokeWidth: 0.3 },
+          ...RETAINPDF_MARK.map((d, i) => h('path', { key: i, d, fillRule: 'nonzero' })),
         ),
-        h('rect', { x: 2, y: 2, width: 60, height: 60, rx: 16, fill: `url(#${uid}bg)` }),
-        h('circle', { cx: 53, cy: 11, r: 15, fill: '#fff', opacity: 0.07 }),
-        h('path', { d: 'M17 12h22l9 9v27a3 3 0 0 1-3 3H17a3 3 0 0 1-3-3V15a3 3 0 0 1 3-3z', fill: '#fffdf7' }),
-        h('path', { d: 'M39 12l9 9h-6a3 3 0 0 1-3-3v-6z', fill: '#e6d8be' }),
-        h('rect', { x: 19, y: 25, width: 19, height: 3.2, rx: 1.6, fill: '#1c5a6a', opacity: 0.8 }),
-        h('rect', { x: 19, y: 31.5, width: 25, height: 2.4, rx: 1.2, fill: '#718589', opacity: 0.62 }),
-        h('rect', { x: 19, y: 36, width: 21, height: 2.4, rx: 1.2, fill: '#718589', opacity: 0.48 }),
-        h('rect', { x: 18, y: 42, width: 36, height: 15, rx: 6, fill: `url(#${uid}badge)`, stroke: '#fff7ee', strokeWidth: 1.8 }),
-        h('text', { x: 36, y: 53, textAnchor: 'middle', fontFamily: "'Microsoft YaHei','Noto Sans SC','PingFang SC',sans-serif", fontSize: 11.5, fontWeight: 700, fill: '#fffaf3' }, '译'),
       );
     }
     function Icon({ name, size = 16, strokeWidth = 1.8 }) {
@@ -416,9 +417,10 @@ window.__ModuleLoader__.load({
       return h('button', {
         type: 'button', className: 'rp-launcher', onClick: open, title: t('launcher.title'), 'aria-label': t('launcher.aria'), 'aria-haspopup': 'dialog', 'aria-expanded': state.open ? 'true' : 'false',
       },
-        h(LogoMark, { size: 18 }),
-        h('span', { className: 'rp-launcher-label' }, 'RetainPDF'),
-        state.phase === 'running' && state.jobId ? h('span', { className: 'rp-launcher-live', 'aria-hidden': true }) : null,
+        h('span', { className: 'rp-launcher-icon' },
+          h(LogoMark, { size: 26 }),
+          state.phase === 'running' && state.jobId ? h('span', { className: 'rp-launcher-live', 'aria-hidden': true }) : null,
+        ),
       );
     }
 
@@ -938,12 +940,12 @@ window.__ModuleLoader__.load({
 
     // ----------------------------------------------------------------- style --
     const CSS = `
-.rp-launcher{align-items:center;gap:6px;height:28px;padding:0 9px 0 6px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary,#667085);font:inherit;font-size:12.5px;font-weight:550;line-height:1;cursor:pointer;transition:background .16s ease,color .16s ease,border-color .16s ease;white-space:nowrap}
-.rp-launcher:hover,.rp-launcher[aria-expanded="true"]{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.12));color:var(--dsw-alias-label-primary,#182230);border-color:var(--dsw-alias-border-l1,rgba(127,127,127,.2))}
+.rp-launcher{display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;padding:0;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--dsw-alias-label-secondary,#667085);font:inherit;line-height:0;cursor:pointer;transition:background .16s ease,border-color .16s ease}
+.rp-launcher:hover,.rp-launcher[aria-expanded="true"]{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.12));border-color:var(--dsw-alias-border-l1,rgba(127,127,127,.18))}
 .rp-launcher:focus-visible,.rp-close-btn:focus-visible,.rp-btn:focus-visible,.rp-dropzone:focus-visible,.rp-segment-btn:focus-visible,.rp-page-pill:focus-visible,.rp-view-tab:focus-visible,.rp-icon-text-btn:focus-visible,.rp-glossary-toggle:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#2563eb);outline-offset:2px}
-.rp-launcher .rp-logo{flex:none;border-radius:6px;display:block}
-.rp-launcher-label{letter-spacing:.01em}
-.rp-launcher-live{width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-state-success-primary,#16a36a);box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-state-success-primary,#16a36a) 22%,transparent);animation:rpPulse 1.4s ease-in-out infinite}
+.rp-launcher-icon{position:relative;display:inline-flex;width:26px;height:26px;line-height:0}
+.rp-launcher .rp-logo{flex:none;width:26px;height:26px;border-radius:6px;display:block;box-shadow:0 1px 2px rgba(15,23,42,.14)}
+.rp-launcher-live{position:absolute;top:-2px;right:-2px;width:7px;height:7px;border-radius:50%;background:var(--dsw-alias-state-success-primary,#16a36a);box-shadow:0 0 0 2px var(--dsw-alias-bg-base,#15171a),0 0 0 4px color-mix(in srgb,var(--dsw-alias-state-success-primary,#16a36a) 22%,transparent);animation:rpPulse 1.4s ease-in-out infinite}
 .rp-backdrop{--rp-teal:#146f80;--rp-teal-deep:#0f5666;--rp-coral:#e65f45;position:fixed;inset:0;z-index:2147480000;display:flex;align-items:center;justify-content:center;padding:22px;background:rgba(7,18,28,.52);-webkit-backdrop-filter:blur(7px) saturate(.9);backdrop-filter:blur(7px) saturate(.9);animation:rpFade .16s ease;box-sizing:border-box;font-family:inherit;color:var(--dsw-alias-label-primary,#182230)}
 .rp-backdrop *,.rp-backdrop *::before,.rp-backdrop *::after{box-sizing:border-box}
 .rp-sheet{width:min(1280px,100%);height:min(880px,100%);min-height:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.35));border-radius:24px;background:var(--dsw-alias-bg-overlay,var(--dsw-alias-bg-layer-1,#fff));box-shadow:0 32px 90px rgba(2,12,22,.46),0 2px 0 rgba(255,255,255,.35) inset;animation:rpRise .22s cubic-bezier(.2,.75,.25,1);color:var(--dsw-alias-label-primary,#182230)}

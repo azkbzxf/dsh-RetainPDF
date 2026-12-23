@@ -2,9 +2,11 @@
 
 为 [DeepSeek Harness](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 开发的 PDF 文档翻译插件：**尽量保留原页面版式**，扫描页在本地用 **PP-OCRv6** 识别，翻译直接复用 **DSH 里已配置好的模型**，再把译文写回原页面，并给出原文/译文并排对照。
 
-> 本项目受 [RetainPDF](https://github.com/wxyhgk/retain-pdf) 的“保留版式文档翻译”理念启发，是面向 DSH 的独立插件实现，并非 RetainPDF 桌面应用的完整移植。
+> 本项目受 [RetainPDF](https://github.com/wxyhgk/retain-pdf) 的“保留版式文档翻译”理念启发，是面向 DSH 的独立插件实现，并非 RetainPDF 桌面应用的完整移植。入口与插件图标沿用 RetainPDF 原版的“折角文档 + R + 阅读线”文件标识，按 DSH 标题栏控件习惯做成圆角方形图标按钮；原标识经 MIT 许可使用，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ![RetainPDF 工作台：选择 PDF、目标语言与模型](docs/screenshot-1.png)
+
+![RetainPDF 会话标题栏入口：与相邻工具图标同高同排的圆角图标按钮](docs/entry.png)
 
 ## 功能
 
@@ -130,4 +132,4 @@ Known limits: pages with non-zero `/Rotate` are rejected rather than misrendered
 
 ## License
 
-[MIT](LICENSE). Third-party components and fonts are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Noto Sans SC is distributed under the SIL Open Font License 1.1 (see `assets/OFL-NotoSansSC.txt`).
+[MIT](LICENSE). Third-party components, fonts and the RetainPDF-derived brand artwork are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Noto Sans SC is distributed under the SIL Open Font License 1.1 (see `assets/OFL-NotoSansSC.txt`).
