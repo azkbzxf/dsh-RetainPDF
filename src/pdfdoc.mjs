@@ -141,15 +141,3 @@ export function readPdfFile(filePath) {
   if (!stat.isFile()) throw new Error('Not a regular file');
   return new Uint8Array(fs.readFileSync(filePath));
 }
-
-export async function pngToPdf(bytes, targetPath) {
-  // Only used by tests/scripts to fabricate a scan from a rendered page.
-  const { PDFDocument } = await import('pdf-lib');
-  const canvas = await loadCanvas();
-  const img = await canvas.loadImage(bytes);
-  const doc = await PDFDocument.create();
-  const png = await doc.embedPng(bytes);
-  const page = doc.addPage([img.width * 0.5, img.height * 0.5]);
-  page.drawImage(png, { x: 0, y: 0, width: img.width * 0.5, height: img.height * 0.5 });
-  fs.writeFileSync(targetPath, await doc.save());
-}

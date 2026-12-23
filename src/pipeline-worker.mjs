@@ -1,14 +1,14 @@
 /**
  * CPU-heavy document pipeline executed on a dedicated worker thread.
  *
- * PDF.js rasterisation, PP-OCRv6 ONNX inference and pdf-lib font embedding can
- * occupy a CPU core for seconds. Keeping them off the Host event loop makes
- * the DSH window and every other plugin stay responsive during a translation.
+ * PDF.js rasterisation, PP-OCRv6 ONNX inference and page preview rendering can
+ * occupy a CPU core for seconds. Translation and final PDF layout run in the
+ * upstream Python/Typst sidecar instead; this worker only prepares OCR/input
+ * layout and renders previews for the DSH UI.
  */
 import { parentPort } from 'node:worker_threads';
 import fsp from 'node:fs/promises';
 import { openPdf, extractPageLayout, renderPdfToPng } from './pdfdoc.mjs';
-import { buildTranslatedPdf } from './pdfout.mjs';
 
 if (!parentPort) throw new Error('pipeline-worker must be started as a worker thread');
 
@@ -37,12 +37,6 @@ async function handle(method, args = {}) {
         ocrScale: args.ocrScale,
         onOcrStep: (step) => parentPort.postMessage({ event: 'ocr-step', pageNumber: args.pageNumber, step }),
       });
-    }
-    case 'buildPdf': {
-      const original = await fsp.readFile(args.originalFile);
-      const { bytes, stats, warnings } = await buildTranslatedPdf(new Uint8Array(original), args.pages || [], args.meta || {});
-      await fsp.writeFile(args.outputFile, bytes);
-      return { stats, warnings, outputBytes: bytes.length };
     }
     case 'renderPng': {
       const bytes = await fsp.readFile(args.file);

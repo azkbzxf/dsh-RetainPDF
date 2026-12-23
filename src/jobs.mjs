@@ -12,9 +12,10 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { translateBlocks, resolveTargetLanguage, buildBilingualMarkdown, TARGET_LANGUAGES, listConfiguredModels } from './translator.mjs';
+import { resolveTargetLanguage, buildBilingualMarkdown, TARGET_LANGUAGES, listConfiguredModels } from './translator.mjs';
 import { ocrTestInfo } from './ocr.mjs';
 import { PipelineWorker } from './worker-client.mjs';
+import { runUpstreamPipeline, resolveRuntimeStatus, PLUGIN_ROOT } from './upstream.mjs';
 
 const MAX_UPLOAD_BYTES = 120 * 1024 * 1024;
 const MAX_PAGES = 60;
@@ -66,7 +67,10 @@ export class JobManager {
     this.config = config;
     this.jobs = new Map();
     this.previewCache = new Map();
-    this.baseRoot = path.join(os.tmpdir(), 'dsh-retainpdf');
+    // Python (PyMuPDF/Typst sidecar) must be able to write the job files.
+    // Keep them inside the plugin-local runtime directory rather than the
+    // Windows user Temp directory, where the sidecar can be denied access.
+    this.baseRoot = process.env.RETAINPDF_TMP_ROOT || path.join(PLUGIN_ROOT, 'runtime', 'tmp');
     this.root = path.join(this.baseRoot, `${process.pid}-${crypto.randomBytes(4).toString('hex')}`);
     this.queue = [];
     this.activeJobs = 0;
@@ -94,11 +98,17 @@ export class JobManager {
     let ocr = { detReady: false, recReady: false, detDir: '', recDir: '' };
     try { ocr = await ocrTestInfo({ detDir: this.config.ocrDetDir, recDir: this.config.ocrRecDir }); } catch {}
     const models = await listConfiguredModels(this.ctx, null);
+    let upstream = { ready: false, checks: {} };
+    try {
+      const runtime = await resolveRuntimeStatus();
+      upstream = { ready: runtime.ready, checks: runtime.checks };
+    } catch {}
     return {
       ok: true,
       service: 'dsh-retainpdf',
-      version: this.config.version || '1.0.0',
+      version: this.config.version || '2.0.0',
       ocr,
+      upstream,
       modelsAvailable: models.available,
       modelCount: models.models.length,
       maxUploadBytes: MAX_UPLOAD_BYTES,
@@ -323,84 +333,86 @@ export class JobManager {
       let target = resolveTargetLanguage(job.requestedTarget, allBlocks);
       job.resolvedTarget = target;
       job.status = 'translating';
-      this.setProgress(job, { overall: 28, stage: 'translating', stageProgress: 0, totalBlocks, doneBlocks: 0, message: `共 ${totalBlocks} 个文本块，正在使用 ${job.selection.provider}/${job.selection.model} 翻译为${LANG_NAMES[target]}…` });
-
-      let doneBlocks = 0;
-      const translationWarnings = [];
-      for (const layout of job.layouts) {
-        checkAbort();
-        this.setProgress(job, { currentPage: layout.pageNumber, message: `正在翻译第 ${layout.pageNumber} 页（${doneBlocks}/${totalBlocks} 块）…` });
-        if (layout.blocks.length === 0) continue;
-        const result = await translateBlocks(this.ctx, job.selection, layout.blocks, {
-          targetLanguage: target,
-          glossary: job.options.glossary,
-          docName: job.filename,
-          pageNumber: layout.pageNumber,
-          signal,
-          onProgress: (done) => {
-            doneBlocks += 1;
-            const stageProgress = doneBlocks / totalBlocks;
-            this.setProgress(job, {
-              doneBlocks,
-              overall: 28 + Math.round(stageProgress * 60),
-              stageProgress,
-              message: `正在翻译第 ${layout.pageNumber} 页（${doneBlocks}/${totalBlocks} 块）…`,
-              currentPage: layout.pageNumber,
-            });
-          },
-        });
-        for (const block of layout.blocks) {
-          block.translation = result.translations.get(block.id) || block.text;
-        }
-        for (const warning of result.warnings) translationWarnings.push(`第 ${layout.pageNumber} 页 ${warning.blockId}：${warning.reason}`);
+      if (target !== 'zh-CN') {
+        throw new Error('原版 RetainPDF 翻译引擎当前固定生成简体中文；请将目标语言设为“自动检测”或“简体中文”。');
       }
-      job.warnings.push(...translationWarnings);
-      checkAbort();
-      job.status = 'rendering';
-      this.setProgress(job, { overall: 90, stage: 'rendering', stageProgress: 0.1, message: '正在将译文写回原版式 PDF…' });
-      const outputFile = path.join(job.dir, 'translated.pdf');
-      const { outputBytes, stats, warnings: buildWarnings = [] } = await worker.request('buildPdf', {
+      this.setProgress(job, { overall: 28, stage: 'translating', stageProgress: 0, totalBlocks, doneBlocks: 0, message: `共 ${totalBlocks} 个文本块，正在使用${job.selection.provider}/${job.selection.model}调用原版 RetainPDF 翻译引擎…` });
+      const result = await runUpstreamPipeline({
+        ctx: this.ctx,
+        selection: job.selection,
+        layouts: job.layouts,
         originalFile: job.inputFile,
-        pages: job.layouts,
-        outputFile,
-        meta: {
-          title: `${job.filename.replace(/\.pdf$/i, '')} · 译文`,
-          subject: `Translated into ${LANG_NAMES[target]} by dsh-RetainPDF (${job.selection.provider}/${job.selection.model})`,
+        pages: pageNumbers,
+        docName: job.filename,
+        pageNumbers: job.layouts.map((p) => p.pageNumber),
+        jobDir: job.dir,
+        targetLanguage: target,
+        glossary: job.options.glossary,
+        modelLabel: `${job.selection.provider}/${job.selection.model}`,
+        signal,
+        onProgress: (event) => {
+          if (signal.aborted) return;
+          if (event.stage === 'translating') {
+            const ratio = Math.max(0, Math.min(1, Number(event.progress) || 0));
+            this.setProgress(job, { overall: 28 + Math.round(ratio * 58), stage: 'translating', stageProgress: ratio, message: event.message || '原版 RetainPDF 翻译引擎处理中…' });
+          } else if (event.stage === 'rendering') {
+            const ratio = Math.max(0, Math.min(1, Number(event.progress) || 0));
+            job.status = 'rendering';
+            this.setProgress(job, { overall: Math.min(96, 86 + Math.round(ratio * 10)), stage: 'rendering', stageProgress: ratio, message: event.message || '原版 RetainPDF 排版渲染中…' });
+          }
         },
       });
       checkAbort();
-      for (const warning of buildWarnings) {
-        if (warning.reason === 'overlapping-block') {
-          job.warnings.push(`第 ${warning.pageNumber} 页 ${warning.blockId}：文本框与其他区域重叠，为避免遮挡已保留原文，可在双语对照或 Markdown 中查看该段译文。`);
-        } else {
-          job.warnings.push(`第 ${warning.pageNumber} 页 ${warning.blockId}：译文超出可用空间，已缩小并截断，建议拆分长段落或减少单次页数。`);
+      const translationWarnings = [];
+      const pageTranslations = result.translations || {};
+      let translatedBlocks = 0;
+      for (const layout of job.layouts) {
+        const map = pageTranslations[String(layout.pageNumber)] || {};
+        for (const block of layout.blocks) {
+          const translated = map[block.id];
+          if (typeof translated === 'string' && translated.trim()) {
+            block.translation = translated.trim();
+            translatedBlocks += 1;
+          } else {
+            block.translation = block.text;
+            translationWarnings.push(`第 ${layout.pageNumber} 页 ${block.id}：原版引擎未返回译文，已保留原文`);
+          }
         }
       }
+      job.warnings.push(...translationWarnings);
+      const outputFile = result.outputFile || path.join(job.dir, 'translated.pdf');
+      const fit = result.fitSummary || {};
+      const outputBytes = (await fsp.stat(outputFile)).size;
       job.outputFile = outputFile;
       const markdown = buildBilingualMarkdown({ docName: job.filename, pages: job.layouts, targetCode: target, modelLabel: `${job.selection.provider}/${job.selection.model}` });
       const markdownFile = path.join(job.dir, 'bilingual.md');
       await fsp.writeFile(markdownFile, markdown, 'utf8');
       job.markdownFile = markdownFile;
+      if (Number(fit.overflow_blocks) > 0) {
+        job.warnings.push(`原版排版引擎报告 ${fit.overflow_blocks} 个文本块仍有溢出，建议缩小页数范围或检查超长段落。`);
+      }
       job.stats = {
         pages: job.layouts.length,
         totalPagesInDocument: job.totalPagesAll || job.layouts.length,
         totalBlocks,
-        translatedBlocks: totalBlocks - translationWarnings.length,
+        translatedBlocks,
         warnings: job.warnings.length,
         ocrPages: job.layouts.filter((p) => p.usedOcr).map((p) => p.pageNumber),
-        linesDrawn: stats.linesDrawn,
-        shrunkBlocks: stats.shrunk,
-        truncatedBlocks: stats.truncated || 0,
-        skippedBlocks: stats.skippedOverlap || 0,
+        linesDrawn: Number(fit.measured_blocks ?? fit.blocks ?? totalBlocks),
+        shrunkBlocks: Number(fit.shrunk_blocks || 0),
+        truncatedBlocks: Number(fit.emergency_blocks || 0),
+        skippedBlocks: Number(fit.overflow_blocks || 0),
         outputBytes,
         markdownBytes: Buffer.byteLength(markdown, 'utf8'),
         elapsedMs: Date.now() - job.createdAt,
         targetLanguage: target,
         model: job.selection,
+        upstreamEngine: 'retainpdf-translation-classic + retainpdf-pipeline.render',
+        upstreamRuntime: result.renderedPdf ? 'pinned f358e606' : 'unknown',
       };
       job.status = 'done';
       job.updatedAt = Date.now();
-      this.setProgress(job, { overall: 100, stage: 'done', stageProgress: 1, message: `翻译完成：${totalBlocks} 个文本块 · ${job.stats.elapsedMs / 1000 < 1 ? '<1' : Math.round(job.stats.elapsedMs / 1000)} 秒` });
+      this.setProgress(job, { overall: 100, stage: 'done', stageProgress: 1, message: `原版 RetainPDF 翻译完成：${translatedBlocks}/${totalBlocks} 个文本块 · ${job.stats.elapsedMs / 1000 < 1 ? '<1' : Math.round(job.stats.elapsedMs / 1000)} 秒` });
     } catch (error) {
       if (signal.aborted || error?.name === 'AbortError') {
         job.status = 'cancelled';

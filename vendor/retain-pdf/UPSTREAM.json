@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-03T09:24:12+08:00",
+  "commit": "f358e606185c823505c5e00d33b9e2cdbba29d51",
+  "vendoredPackages": [
+    "retainpdf_base",
+    "retainpdf_math",
+    "retainpdf_translation",
+    "retainpdf_translation_classic",
+    "retainpdf_pipeline"
+  ],
+  "modified": false,
+  "license": "MIT",
+  "upstream": "https://github.com/wxyhgk/retain-pdf"
+}

@@ -67,7 +67,8 @@ export function linesFromPdfItems(items, { offsetX = 0, offsetY = 0 } = {}) {
     const fontSize = Math.max(1, item.height || Math.hypot(c, d) || Math.hypot(a, b));
     // Normalise raw PDF user-space coordinates to the visible crop box so the
     // text-layer path and OCR path share the same origin (bottom-left of the
-    // rendered page). pdfout adds the crop origin back when drawing.
+    // rendered page). The document adapter converts this to the top-left
+    // coordinates used by upstream RetainPDF.
     const x0 = e - offsetX;
     const x1 = e + item.width - offsetX;
     const baseline = f - offsetY;
@@ -392,62 +393,4 @@ function mergeSameBaseline(lines, pageWidth) {
     if (!merged) out.push({ ...line, rect: { ...line.rect } });
   }
   return out;
-}
-
-/** Replace inline math, code, URLs and bracketed citations with placeholders. */
-export function protectText(text) {
-  const tokens = [];
-  const patterns = [
-    /```[\s\S]*?```/g,
-    /\$\$[\s\S]*?\$\$/g,
-    /\\begin\{([A-Za-z*]+)\}[\s\S]*?\\end\{\1\}/g,
-    /\$[^$\n]+?\$/g,
-    /\\\([\s\S]*?\\\)/g,
-    /\\\[[\s\S]*?\\\]/g,
-    // Bare LaTeX commands such as \alpha, \frac{a}{b} or \ce{CO2} that occur
-    // without surrounding dollar signs in extracted academic text.
-    /\\[A-Za-z]+(?:\s*\*?(?:\s*\[[^\]]*\])?(?:\s*\{[^{}]*\})*)?/g,
-    /`[^`\n]+`/g,
-    /https?:\/\/[^\s<>()]+/g,
-    /\b10\.\d{4,9}\/[^\s]+/g,
-    /\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b/g,
-    /\[\s*\d+(?:\s*[,–\-]\s*\d+)*\s*\]/g,
-  ];
-  let masked = text;
-  for (const re of patterns) {
-    masked = masked.replace(re, (match) => {
-      const index = tokens.length;
-      tokens.push(match);
-      return `⟦${index}⟧`;
-    });
-  }
-  return { masked, tokens };
-}
-
-export function restoreText(text, tokens) {
-  let restored = String(text ?? '');
-  restored = restored.replace(/⟦\s*(\d+)\s*⟧/g, (match, index) => {
-    const i = Number(index);
-    return i >= 0 && i < tokens.length ? tokens[i] : match;
-  });
-  return restored;
-}
-
-export function missingTokens(text, tokenCount) {
-  const missing = [];
-  for (let i = 0; i < tokenCount; i += 1) {
-    if (!new RegExp(`⟦\\s*${i}\\s*⟧`).test(text)) missing.push(i);
-  }
-  return missing;
-}
-
-/**
- * Protected material must appear exactly once and in the original order. A
- * model that reorders or duplicates placeholders gets one focused retry.
- */
-export function hasValidPlaceholders(text, tokenCount) {
-  const found = [...String(text ?? '').matchAll(/⟦\s*(\d+)\s*⟧/g)].map((m) => Number(m[1]));
-  if (found.length !== tokenCount) return false;
-  for (let i = 0; i < tokenCount; i += 1) if (found[i] !== i) return false;
-  return true;
 }

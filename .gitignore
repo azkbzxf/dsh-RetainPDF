@@ -5,3 +5,10 @@ _scratch/
 *.tmp
 .DS_Store
 Thumbs.db
+
+runtime/
+.smoke-*/
+
+__pycache__/
+*.pyc
+

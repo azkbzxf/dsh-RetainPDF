@@ -95,9 +95,7 @@ export function apply(ctx, config = {}) {
       const sessionId = url.searchParams.get('sessionId') || url.searchParams.get('session') || undefined;
       const models = await listConfiguredModels(ctx, sessionId);
       sendJson(res, 200, { ok: true, ...models, targets: [
-        { id: 'auto', name: '自动检测' }, { id: 'zh-CN', name: '简体中文' }, { id: 'zh-TW', name: '繁體中文' }, { id: 'en', name: 'English' },
-        { id: 'ja', name: '日本語' }, { id: 'ko', name: '한국어' }, { id: 'de', name: 'Deutsch' }, { id: 'fr', name: 'Français' },
-        { id: 'es', name: 'Español' }, { id: 'ru', name: 'Русский' }, { id: 'pt', name: 'Português' },
+        { id: 'auto', name: '自动检测' }, { id: 'zh-CN', name: '简体中文' },
       ] });
     }, 'model catalog');
 
