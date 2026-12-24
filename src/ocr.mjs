@@ -10,9 +10,14 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const DET_MEAN = [0.485, 0.456, 0.406];
 const DET_STD = [0.229, 0.224, 0.225];
+const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const BUNDLED_OCR_ROOT = path.join(PLUGIN_ROOT, 'assets', 'ocr');
+const VARIANT_TITLES = { tiny: 'Tiny', small: 'Small', medium: 'Medium' };
+const THRESHOLD_KEYS = ['boxThresh', 'thresh', 'unclipRatio'];
 
 function clamp(value, lo, hi) {
   return Math.max(lo, Math.min(hi, value));
@@ -28,6 +33,123 @@ function isFile(file) {
   } catch {
     return false;
   }
+}
+
+/** Directories of the PP-OCRv6 tiers shipped inside this plugin. */
+export function bundledOcrDirs(variant = 'medium') {
+  const key = VARIANT_TITLES[variant] ? variant : 'medium';
+  return {
+    variant: key,
+    detDir: path.join(BUNDLED_OCR_ROOT, `PP-OCRv6_${key}_det_onnx_infer`),
+    recDir: path.join(BUNDLED_OCR_ROOT, `PP-OCRv6_${key}_rec_onnx_infer`),
+  };
+}
+
+export function bundledOcrProfiles() {
+  return ['medium', 'small', 'tiny'].map((variant) => {
+    const dirs = bundledOcrDirs(variant);
+    return {
+      id: `builtin:${variant}`, kind: 'builtin', tier: variant,
+      name: `PP-OCRv6 ${VARIANT_TITLES[variant]}`,
+      description: variant === 'medium' ? 'Highest accuracy; bundled default' : variant === 'small' ? 'Balanced speed and accuracy; bundled' : 'Fastest startup and lightest memory; bundled',
+      ...dirs,
+    };
+  });
+}
+
+/** Expand %VAR% / ~ in user-supplied model paths. */
+export function expandOcrPath(raw, env = process.env) {
+  let value = String(raw || '').trim();
+  if (!value) return '';
+  if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1).trim();
+  value = value.replace(/%([^%]+)%/g, (all, name) => env[name] ?? env[String(name).toUpperCase()] ?? all);
+  if (value === '~' || value.startsWith('~/') || value.startsWith('~\\')) value = path.join(env.USERPROFILE || env.HOME || '', value.slice(1));
+  return value ? path.resolve(value) : '';
+}
+
+function sanitizeThresholds(input = {}) {
+  const result = {};
+  const bounds = { boxThresh: [0.01, 0.99], thresh: [0.01, 0.99], unclipRatio: [0.1, 5] };
+  for (const key of THRESHOLD_KEYS) {
+    const raw = input?.[key];
+    if (raw === undefined || raw === null || raw === '') continue;
+    const value = Number(raw);
+    if (Number.isFinite(value) && value >= bounds[key][0] && value <= bounds[key][1]) result[key] = value;
+  }
+  return result;
+}
+
+/**
+ * Inspect candidate det/rec directories without loading ONNX Runtime in the
+ * Host process. Used by the profile manager, job preflight and UI.
+ */
+export async function inspectOcrModelDirs({ detDir, recDir, thresholds } = {}) {
+  const det = expandOcrPath(detDir);
+  const rec = expandOcrPath(recDir);
+  const problems = [];
+  const info = { detDir: det, recDir: rec, detReady: false, recReady: false, detBytes: 0, recBytes: 0, detYml: false, recYml: false, dictSize: 0, thresholds: sanitizeThresholds(thresholds), effectiveDetOptions: { boxThresh: 0.45, thresh: 0.2, unclipRatio: 1.4 }, problems };
+  const fileInfo = (file) => { try { const s = fs.statSync(file); return s.isFile() ? s.size : 0; } catch { return 0; } };
+  if (!det) problems.push('未填写检测模型目录（detDir）。');
+  else if (!fs.existsSync(det) || !fs.statSync(det).isDirectory()) problems.push(`检测模型目录不存在：${det}`);
+  else {
+    const onnx = path.join(det, 'inference.onnx');
+    info.detBytes = fileInfo(onnx);
+    info.detReady = info.detBytes > 0;
+    if (!info.detReady) problems.push(`检测模型缺少 inference.onnx：${onnx}`);
+    const yml = path.join(det, 'inference.yml');
+    info.detYml = isFile(yml);
+    if (info.detYml) {
+      try { info.effectiveDetOptions = { ...info.effectiveDetOptions, ...readYaml(yml) }; } catch (error) { problems.push(`检测模型 inference.yml 无法读取：${error.message}`); }
+    }
+  }
+  if (!rec) problems.push('未填写识别模型目录（recDir）。');
+  else if (!fs.existsSync(rec) || !fs.statSync(rec).isDirectory()) problems.push(`识别模型目录不存在：${rec}`);
+  else {
+    const onnx = path.join(rec, 'inference.onnx');
+    info.recBytes = fileInfo(onnx);
+    info.recReady = info.recBytes > 0;
+    if (!info.recReady) problems.push(`识别模型缺少 inference.onnx：${onnx}`);
+    const yml = path.join(rec, 'inference.yml');
+    info.recYml = isFile(yml);
+    if (!info.recYml) problems.push(`识别模型缺少 inference.yml（需包含 PostProcess.character_dict）：${yml}`);
+    else {
+      try {
+        await ensureYaml();
+        info.dictSize = readRecDictionary(yml).length;
+      } catch (error) { problems.push(`识别模型字典无效：${error.message}`); }
+    }
+  }
+  info.effectiveDetOptions = { ...info.effectiveDetOptions, ...info.thresholds };
+  info.valid = problems.length === 0;
+  return info;
+}
+
+/** Enumerate PP-OCRv6 det/rec pairs already installed in STranslate's cache. */
+export function discoverLocalOcrPresets({ env = process.env } = {}) {
+  const found = [];
+  if (process.platform !== 'win32' || !env.APPDATA) return found;
+  const cache = path.join(env.APPDATA, 'STranslate', 'Cache', 'Plugins');
+  try {
+    const plugins = fs.readdirSync(cache, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name.startsWith('STranslate.Plugin.Ocr.Paddle'));
+    for (const plugin of plugins) {
+      const models = path.join(cache, plugin.name, 'Models');
+      let dirs = [];
+      try { dirs = fs.readdirSync(models, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name); } catch { continue; }
+      for (const name of dirs) {
+        const match = /^PP-OCRv6_(.+)_det_onnx_infer$/.exec(name);
+        if (!match) continue;
+        const variant = match[1];
+        if (found.some((p) => p.variant === variant)) continue;
+        const recName = `PP-OCRv6_${variant}_rec_onnx_infer`;
+        if (!dirs.includes(recName)) continue;
+        const detDir = path.join(models, name);
+        const recDir = path.join(models, recName);
+        if (!isFile(path.join(detDir, 'inference.onnx')) || !isFile(path.join(recDir, 'inference.onnx'))) continue;
+        found.push({ id: `discovered:${variant}`, kind: 'discovered', tier: variant, variant, name: `PP-OCRv6 ${VARIANT_TITLES[variant] || variant}`, description: 'Auto-discovered in local STranslate OCR cache', detDir, recDir });
+      }
+    }
+  } catch {}
+  return found;
 }
 
 /**
@@ -62,8 +184,18 @@ export async function discoverOcrModels({ detDir, recDir, env = process.env } = 
     }
   }
   if (!rec && det) {
-    const sibling = path.join(path.dirname(det), 'PP-OCRv6_medium_rec_onnx_infer');
-    if (isFile(path.join(sibling, 'inference.onnx'))) rec = sibling;
+    const base = path.basename(det);
+    const matched = path.join(path.dirname(det), base.replace('_det_', '_rec_'));
+    if (matched !== det && isFile(path.join(matched, 'inference.onnx'))) rec = matched;
+    else {
+      const sibling = path.join(path.dirname(det), 'PP-OCRv6_medium_rec_onnx_infer');
+      if (isFile(path.join(sibling, 'inference.onnx'))) rec = sibling;
+    }
+  }
+  if (!det) {
+    const bundled = bundledOcrDirs('medium');
+    det = bundled.detDir;
+    if (!rec) rec = bundled.recDir;
   }
   return { detDir: det ? path.resolve(det) : '', recDir: rec ? path.resolve(rec) : '' };
 }
@@ -94,9 +226,13 @@ let yamlParser;
 function requireYaml() {
   return yamlParser;
 }
+async function ensureYaml() {
+  if (!yamlParser) yamlParser = await import('yaml');
+  return yamlParser;
+}
 
 export class OcrEngine {
-  constructor({ detDir, recDir, ort, canvasLib }) {
+  constructor({ detDir, recDir, thresholds, ort, canvasLib }) {
     this.detDir = detDir;
     this.recDir = recDir;
     this.ort = ort;
@@ -105,21 +241,23 @@ export class OcrEngine {
     this.rec = null;
     this.dict = null;
     this.detOpts = { boxThresh: 0.45, thresh: 0.2, unclipRatio: 1.4 };
+    this.thresholds = sanitizeThresholds(thresholds);
     this.ready = false;
   }
 
   async init(onStep = () => {}) {
     if (this.ready) return this;
     if (!this.detDir || !isFile(path.join(this.detDir, 'inference.onnx'))) {
-      throw new Error('PP-OCRv6 detection model was not found. Set RETAINPDF_OCR_DET_DIR or the plugin ocrDetDir option to the PP-OCRv6_medium_det_onnx_infer directory.');
+      throw new Error('未找到 OCR 检测模型 inference.onnx。请在“OCR 模型管理”中选择内置模型或配置自定义模型目录。');
     }
     if (!this.recDir || !isFile(path.join(this.recDir, 'inference.onnx'))) {
-      throw new Error('PP-OCRv6 recognition model was not found next to the detector. RETAINPDF_OCR_REC_DIR must point to PP-OCRv6_medium_rec_onnx_infer.');
+      throw new Error('未找到 OCR 识别模型 inference.onnx。请在“OCR 模型管理”中配置与检测模型配对的识别模型目录。');
     }
     onStep('loading-detector');
     const detYml = path.join(this.detDir, 'inference.yml');
     if (isFile(detYml)) this.detOpts = { ...this.detOpts, ...readYaml(detYml) };
-    if (!yamlParser) yamlParser = await import('yaml');
+    this.detOpts = { ...this.detOpts, ...this.thresholds };
+    await ensureYaml();
     this.dict = readRecDictionary(path.join(this.recDir, 'inference.yml'));
     this.det = await this.ort.InferenceSession.create(path.join(this.detDir, 'inference.onnx'), {
       executionProviders: ['cpu'],
@@ -339,14 +477,18 @@ let sharedKey = '';
 
 export async function getOcrEngine(options = {}, onStep = () => {}) {
   const models = await discoverOcrModels(options);
-  const key = `${models.detDir}|${models.recDir}`;
+  const thresholds = sanitizeThresholds(options.thresholds);
+  const key = `${models.detDir}|${models.recDir}|${JSON.stringify(thresholds)}`;
   if (!sharedEngine || sharedKey !== key) {
+    if (sharedEngine?.ready) {
+      try { await Promise.allSettled([sharedEngine.det?.release?.(), sharedEngine.rec?.release?.()]); } catch {}
+    }
     onStep('loading-runtime');
     const [ort, canvasLib] = await Promise.all([
       import('onnxruntime-node'),
       import('@napi-rs/canvas'),
     ]);
-    sharedEngine = new OcrEngine({ ...models, ort, canvasLib });
+    sharedEngine = new OcrEngine({ ...models, thresholds, ort, canvasLib });
     sharedKey = key;
   }
   await sharedEngine.init(onStep);
@@ -355,5 +497,5 @@ export async function getOcrEngine(options = {}, onStep = () => {}) {
 
 export async function ocrTestInfo(options = {}) {
   const models = await discoverOcrModels(options);
-  return { ...models, detReady: !!models.detDir && isFile(path.join(models.detDir, 'inference.onnx')), recReady: !!models.recDir && isFile(path.join(models.recDir, 'inference.onnx')) };
+  return { ...models, thresholds: sanitizeThresholds(options.thresholds), detReady: !!models.detDir && isFile(path.join(models.detDir, 'inference.onnx')), recReady: !!models.recDir && isFile(path.join(models.recDir, 'inference.onnx')) };
 }

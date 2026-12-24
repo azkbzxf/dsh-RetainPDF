@@ -119,8 +119,26 @@ commercial license as appropriate for your distribution.
 
 ## OCR models
 
-The PP-OCRv6 detection and recognition models are not included in this
-repository. At runtime the plugin reads the copy already present on the user's
-machine (for example STranslate's plugin cache) or the paths configured through
-`RETAINPDF_OCR_DET_DIR` / `RETAINPDF_OCR_REC_DIR`. Their licenses and terms are
-those of their respective publishers.
+Since v2.3.0 the plugin bundles the official **PaddlePaddle / PaddleOCR
+PP-OCRv6 ONNX** detection and recognition models for three tiers:
+`medium` (default), `small`, and `tiny`. They are distributed unmodified
+under `assets/ocr/PP-OCRv6_<tier>_{det,rec}_onnx_infer/`
+(`inference.onnx` + `inference.yml`, 12 files, about 168 MiB total).
+
+- Upstream model repositories (Hugging Face):
+  [PaddlePaddle/PP-OCRv6_medium_det_onnx](https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det_onnx),
+  [PaddlePaddle/PP-OCRv6_medium_rec_onnx](https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx),
+  and the corresponding `small` / `tiny` `_det_onnx` / `_rec_onnx` repositories.
+  Model cards declare `license: apache-2.0`.
+- Upstream project: [PaddlePaddle/PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR),
+  licensed under the Apache License 2.0. The complete license text is included
+  at `assets/ocr/LICENSE-Apache-2.0.txt`.
+- Provenance, per-file byte sizes and SHA-256 digests are recorded in
+  `assets/ocr/models-manifest.json`. The weights and their YAML configurations
+  are unmodified copies from the local official ONNX cache; no model was
+  retrained, converted or modified by this plugin.
+
+The model files are loaded only on the local machine by ONNX Runtime; they are
+not uploaded to DSH or any translation model. Locally discovered STranslate
+cache models and user-registered custom model directories remain subject to
+their respective publishers' licenses.

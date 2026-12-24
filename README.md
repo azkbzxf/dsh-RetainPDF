@@ -10,6 +10,14 @@
 
 ![RetainPDF 会话标题栏入口：与相邻工具图标同高同排的圆角图标按钮](docs/entry.png)
 
+## v2.3.0 新增：内嵌 PP-OCRv6 离线兜底 + 原版云端 OCR 接入
+
+- **离线内置模型**：随插件分发官方 PaddlePaddle PP-OCRv6 Medium/Small/Tiny 三档 det+rec ONNX 模型（12 个文件，约 168 MiB），默认使用内置 Medium，无需安装 STranslate、联网或配置 Token。权重未修改，来源/大小/SHA-256 见 `assets/ocr/models-manifest.json`，许可为 Apache-2.0（`assets/ocr/LICENSE-Apache-2.0.txt`、`THIRD_PARTY_NOTICES.md`）。
+- **接入原版云端 OCR**：OCR 服务商目录读取自固定上游 `backend/config/ocr_providers.json`；云端执行直接复用 vendored 原版 Python 驱动及其产物归一化：MinerU（`mineru_provider`）、PaddleOCR 云端（`paddle_runner` / official_http，含模型别名如 `paddleocr-vl` → `PaddleOCR-VL-1.6`）、GLM-OCR（同步分片请求与重试），以及原版驱动的错误语义。插件只负责选择/配置与本机任务编排，不另写云端协议。
+- **类似原版的 OCR 设置**：上传设置页新增“OCR 服务商 / 模型”下拉与“配置 OCR 云端服务”。可按服务商填写 API Token、模型版本、文档语言、公式/表格开关、Paddle 云端模型与 API 地址、传输方式；支持保存、保存并设为默认、设为默认、清除已保存 Token，以及直接使用原版环境变量 `RETAIN_MINERU_API_TOKEN` / `RETAIN_PADDLE_API_TOKEN` / `RETAIN_GLM_OCR_API_TOKEN`。每个任务可用默认服务或在“OCR 服务商 / 模型”中临时覆盖；任务运行时由原版 sidecar 驱动产出 normalized document 后继续原版翻译/精修/渲染/Word 流程。结果统计与历史记录保存所用服务商/模型名称。
+- **Token 边界**：仅界面保存的 Token 存在本机 `runtime/ocr-providers.json`（尽力限制为仅当前用户可读写）；环境变量 Token 不落盘。Token 不写入任务元数据、历史、日志或 sidecar 计划文件，只通过子进程环境变量传给原版驱动；API 返回目录时永不回显 Token。清除当前默认服务的 Token 会自动回退内置 PP-OCRv6 离线兜底。
+- **不包含自建本地配置管理**：不提供自定义 ONNX 目录/阈值/探针配置库；内置模型直接可用。
+- **测试**：`npm test` 包含 `scripts/ocr-providers-smoke.mjs`（上游目录解析、Token/参数保存与重载、环境变量回退、Token 不出现在目录、Paddle 模型别名与非法选项校验、清除 Token 回退离线内置、JobManager 未配置 Token 前置报错）；`RETAINPDF_TEST_OCR=1 npm test` 还实测内置 PP-OCRv6 的强制 OCR 提取，`tasks-smoke` 验证多任务并行/历史未回归。云端真实账号调用未在自动测试中执行（需要用户自己的 MinerU/PaddleOCR/GLM Token，且可能产生费用）。
 ## v2.2.0 新增：多任务并行与历史任务中心
 
 - **多任务并行**：默认最多同时运行 **2** 个 PDF 翻译任务（可通过 `RETAINPDF_MAX_PARALLEL_JOBS` 或配置 `maxParallelJobs` 调为 1–6），最多 **8** 个任务运行或排队（`RETAINPDF_MAX_PENDING_JOBS` 可调）。超过并发上限的任务进入 FIFO 队列，运行中任务完成/失败/取消后自动启动下一个；每个任务可单独取消、查看进度与切换。原版高级设置中的 `workers` 仍是单任务内部并发，与多任务并发独立。
@@ -85,7 +93,7 @@ species=物种|level=canonical|context=ecology
 - **直接复用的原版翻译包**：`retainpdf-translation`、`retainpdf-translation-classic`；原版提示词、公式/代码保护、占位符校验、重试/修复、未翻译检测、术语偏好与质检。
 - **直接复用的原版可选包**：`retainpdf-translation-agent`（Agent 翻译）、`retainpdf-table-agent`（表格）、`retainpdf-toc-agent`（目录/符号表），均来自同一固定提交并附 MIT 许可。
 - **直接复用的原版渲染/导出**：`retainpdf-pipeline.render`（文档分析、源文字层清理、rpr/ Typst 排版、pikepdf 合并、字体嵌入）、`word` 导出器、`retainpdf2doc`。
-- **本地 OCR**：PP-OCRv6 det + rec ONNX，模型不随插件分发；支持自动/强制 OCR/仅文本层。
+- **本地 OCR**：PP-OCRv6 det + rec ONNX，支持自动/强制 OCR/仅文本层（v2.3.0 起三档模型随插件内嵌分发，并支持自定义模型配置）。
 - **DSH 模型路由**：默认当前会话模型，可切换 DSH 已配置的其他对话模型；只经 `ctx.llm.stream` 转发。
 - **对照工作台**：并排原文/译文、逐段文本、提醒、译文 PDF / 版式 Word / 双语 Markdown 下载；关闭工作台后任务继续；支持取消、队列、临时目录清理。
 - **英文/中文界面**、术语表与高级设置、结果统计徽章（翻译引擎、精修统计、排版引擎）。
@@ -113,16 +121,11 @@ node scripts/setup-upstream.mjs --force       # 清空重建 venv
 
 > `postinstall` 为 optional：没有 `uv`/网络时不会让 npm 安装整个失败，但任务开始前需先执行 `npm run setup:upstream`，否则工作台会提示运行时缺失。
 
-## OCR 模型准备
+## OCR 模型与服务配置
 
-插件**不打包** OCR 模型，运行时按以下顺序查找：
+**离线默认**：插件内嵌 PP-OCRv6 三档模型于 `assets/ocr/`，v2.3.0 起无需手动准备；默认使用内置 Medium，可直接“自动/强制 OCR/仅文本层”处理扫描件。
 
-1. 插件配置 `ocrDetDir` / `ocrRecDir`；
-2. 环境变量 `RETAINPDF_OCR_DET_DIR` / `RETAINPDF_OCR_REC_DIR`；
-3. Windows 上 `%APPDATA%\STranslate\Cache\Plugins\STranslate.Plugin.Ocr.Paddle_*\Models\PP-OCRv6_medium_det_onnx_infer` 与同级 `PP-OCRv6_medium_rec_onnx_infer`。
-
-模型目录需含 `inference.onnx`，识别模型还需 `inference.yml`（含 `character_dict`）。无 OCR 模型时仍可用“仅文本层”翻译电子版 PDF。
-
+**云端 OCR（原版驱动）**：工作台上传设置页 →“OCR 服务商 / 模型”→“配置 OCR 云端服务”，选择 MinerU、PaddleOCR 云端或 GLM-OCR 填写 Token 和所需参数，可“保存并设为默认”。已配置的服务会出现在上传页下拉中，默认可跟随全局设置，也可为单个任务临时选择。Token 自动读取原版环境变量（界面保存值优先），也可在界面填写后保存在本机 `runtime/ocr-providers.json`。云端 OCR 仅处理所选页面的子集，之后交给原版翻译/精修/渲染/Word；插件不上传页面给 DSH 或其他翻译模型，但所选云 OCR 服务商会收到该 PDF 页面（请自行确认其隐私条款）。服务商对应原版目录与文档链接见设置面板。
 ## 使用方法
 
 1. 点击会话标题栏的 RetainPDF 图标打开工作台。
@@ -131,6 +134,7 @@ node scripts/setup-upstream.mjs --force       # 清空重建 venv
    - **目标语言**：自动检测 / 简体中文（上游经典引擎固定简体中文）。
    - **翻译页码**：默认 `1-3`（不足自动全部）；支持 `2,5,8`、`2-4`、`all`；单任务最多 60 页。
    - **文字识别方式**：自动 / 强制 OCR / 仅文本层。
+   - **OCR 服务商 / 模型**：默认离线内置 PP-OCRv6；配置 Token 后可为本次任务选择原版 MinerU / PaddleOCR 云端 / GLM-OCR。点击“配置 OCR 云端服务”填写 Token/模型版本/语言/公式与表格开关等，可保存、设为默认或清除本机 Token；修改默认只影响之后新建任务。
    - **翻译模型**：当前会话模型或 DSH 已配置的其他对话模型。
    - **术语表与高级设置**：术语表 + 上表列出的翻译/精修/排版参数。高级设置会显著改变耗时和模型调用次数；首次建议默认值。
 4. 点击“开始翻译”。界面显示解析版面 → 翻译/Agent → 精修与排版/Word 导出进度；可关闭窗口后台继续。
@@ -141,10 +145,10 @@ node scripts/setup-upstream.mjs --force       # 清空重建 venv
 
 ## 工作方式与数据边界
 
-- `src/options.mjs` 对前端高级选项做白名单/范围校验；`src/jobs.mjs` 管理队列；`src/upstream.mjs` 把选项写入 `specs/bridge.plan.json` 并启动原版 Python sidecar；`src/pipeline-worker.mjs` 负责 OCR/预览。
+- `src/options.mjs` 对前端高级选项做白名单/范围校验；`src/jobs.mjs` 管理队列并在建任务时解析 OCR 服务商（仅冻结服务商 id 与参数，不保存 Token）；`src/ocr-providers.mjs` 读取上游服务商目录并管理本机选中的服务商/Token/参数；`src/ocr.mjs` 执行本地 PP-OCRv6 离线兜底；`src/upstream.mjs` 把翻译/渲染与 OCR 服务商选项写入 sidecar 计划并启动原版 Python；`upstream/bridge.py` 对云端任务直接调用 vendored 原版 OCR 驱动产出 normalized document，再接原版翻译/渲染/Word；`src/pipeline-worker.mjs` 负责本地 OCR/预览。
 - `upstream/bridge.py` 只做适配：PDF 选页 → normalized document → 调原版翻译入口 → 映射译文 → 构造 `render.spec.json` → 调原版 render-only 工作流 → 调原版 Word 导出 → 合并未选页。
 - 模型请求由原版引擎发往回环 `http://127.0.0.1:<随机端口>/v1/chat/completions`；`src/dsh-gateway.mjs` 交给 `ctx.llm.stream`。只发送原版实际构造的文本块/上下文/术语/审校或 Agent 提示；PDF 字节、页面图、OCR 模型不上传。插件不存凭据。
-- 临时任务产物（含上游 manifest、checkpoint、fit/refine 报告、Word）位于 `runtime/tmp/<pid>-<随机>/<job>/`，按 TTL/插件卸载清理；结果只在当前 DSH 进程内有效。
+- 临时任务产物（含上游 manifest、checkpoint、fit/refine 报告、Word）位于 `runtime/tmp/<pid>-<随机>/<job>/`，按 TTL/插件卸载清理；已完成任务另有 `runtime/history/` 持久化副本（见 v2.2 说明）。云端 OCR 配置与用户输入的 Token 只保存在本机 `runtime/ocr-providers.json`（不写入历史、日志、计划文件、不通过 API 回显）；选择云 OCR 时仅向该服务商发送所选页 PDF。
 
 ## 已知限制 / 尚未移植的桌面能力
 
@@ -154,12 +158,13 @@ node scripts/setup-upstream.mjs --force       # 清空重建 venv
 - **高级渲染组合**：`rpr_fit` 已实测原生生效；`dual` 等特殊 render_mode、`pdfCompressDpi>0` 的压缩效果、非默认字号/行距/清理策略仅完成参数接线与校验，未逐一做视觉回归。旋转页仍明确拒绝；CropBox 非零原点未旋转页已归一化。
 - **未移植的桌面应用功能**：图书馆/书架/合集、跨设备同步与备份、独立术语库管理/导入导出、可编辑译文与修订历史 UI、多版本对比、渲染后 HTML/Markdown 阅读器与 AI 提问、HTML 导出、水印/压缩独立工具、Rust API/CLI、局域网分享等。v2.2 已提供本地任务历史中心，但不等同于桌面端带封面/元数据的图书馆或可编辑工作区。
 - **表格/公式输入质量**：扫描质量决定本地 OCR；图片型复杂公式和复杂表格仍受适配层限制。Word 导出保留版式背景图与文本框，公式转原生 OMML 依赖上游 `retainpdf2doc`；若源 OCR 没有公式结构，则无法产生公式对象。
+- **OCR 服务范围**：离线使用内嵌 PP-OCRv6；云端使用原版 MinerU / PaddleOCR 云端 / GLM-OCR 驱动，需要用户自己的有效 Token 与余额。未提供自建本地模型目录/阈值管理；原版 local_command（服务器运维命令）未在 UI 暴露。
 - **依赖与许可**：运行时依赖 PyMuPDF（AGPL-3.0 / Artifex 商业双许可）；rpr 引擎与上游包 MIT；思源宋体 OFL 1.1；retainpdf2doc vendored VisualTeX 许可见 `THIRD_PARTY_NOTICES.md`。开发依赖 `esbuild`、`fflate`、`@xmldom/xmldom` 仅用于构建 Word bundle，不参与运行时。
 - **模型响应**：网关单次模型调用总超时 240 秒；原版重试/修复仍会生效。Agent 模式通过 OpenAI 文本工具适配，模型需按提示返回 JSON/`@@ 块号` 文本；真实 DSH 模型已验证短文档，长文档可能更慢或触发截断重试。
 
 ## 与 RetainPDF 原版的关系
 
-本插件是 DSH 的上游集成层，不是桌面端完整复刻。原版 `wxyhgk/retain-pdf` 的 Python 翻译、Agent、表格/目录、精修、渲染引擎、Word 导出被固定在 `vendor/retain-pdf/` 下直接运行；插件只提供 OCR/版面输入适配、DSH 模型网关、选项校验、任务 UI 与导出下载。未移植的桌面壳/Rust API/数据库功能见上节。上游版权与许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+本插件是 DSH 的上游集成层，不是桌面端完整复刻。原版 `wxyhgk/retain-pdf` 的 Python 翻译、Agent、表格/目录、精修、渲染引擎、Word 导出被固定在 `vendor/retain-pdf/` 下直接运行；插件只提供 OCR/版面输入适配、DSH 模型网关、选项校验、任务 UI 与导出下载。云端 OCR 直接调用固定上游的 Python 驱动（MinerU / PaddleOCR / GLM-OCR）和 OCR 服务商目录，未在插件中重写云端协议；插件仅提供 DSH 设置界面、本机 Token 保存与任务编排。离线 PP-OCRv6 为已有本地 ONNX 适配。未移植的桌面壳/Rust API/数据库功能见上节。上游版权与许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ## 开发与测试
 
@@ -168,11 +173,11 @@ cd dsh-RetainPDF
 npm install                               # 依赖 + postinstall 准备 runtime
 npm run setup:upstream                    # 手动准备/检查原版运行时
 npm run check                             # 语法检查（含 src/options.mjs）
-npm test                                  # 单任务 smoke + 并行/历史 tasks-smoke（mock DSH llm，无外部网络）
-$env:RETAINPDF_TEST_OCR='1'; npm test     # 额外实测 PP-OCRv6
+npm test                                  # 单任务 smoke + 并行/历史 tasks-smoke + OCR 服务商配置 ocr-providers-smoke（mock DSH llm，无真实云端调用）
+$env:RETAINPDF_TEST_OCR='1'; npm test     # 另用嵌入字体的生成页实测强制 OCR
 ```
 
-`npm test` 会实际调用 vendored 原版 legacy + agent 翻译、review_only 精修、原生 rpr_fit、Word 导出；`scripts/tasks-smoke.mjs` 用临时 `.tasks-smoke-*` 历史目录验证并行队列、持久化重载、历史预览和删除/清空，不触碰用户真实 `runtime/history`。测试结束自动清理临时目录。重新打包 Word bundle 可在 `vendor/retain-pdf/backend/packages/retainpdf2doc` 执行 `node scripts/build.mjs`（需 devDependencies）。
+`npm test` 会实际调用 vendored 原版 legacy + agent 翻译、review_only 精修、原生 rpr_fit、Word 导出；`scripts/tasks-smoke.mjs` 用临时 `.tasks-smoke-*` 目录验证并行队列与持久化历史；`scripts/ocr-providers-smoke.mjs` 用临时 `.ocr-providers-smoke-*` 目录验证上游 OCR 服务商目录/参数/Token 隐私/回退与 JobManager 前置校验，不触碰用户真实配置与历史。测试结束自动清理。重新打包 Word bundle 可在 `vendor/retain-pdf/backend/packages/retainpdf2doc` 执行 `node scripts/build.mjs`（需 devDependencies）。
 
 目录结构（v2.1 关键新增粗体说明）：
 
@@ -181,7 +186,10 @@ index.js                     Host 路由/上传/预览/下载（PDF、Markdown�
 client.js                    标题栏入口、高级设置、进度、结果与下载
 src/options.mjs              原版高级选项校验/默认值
 src/jobs.mjs                 队列、进度、结果统计、Word 产物/下载
+src/ocr-providers.mjs        原版 OCR 服务商目录、Token/参数本机保存与默认选择
 scripts/tasks-smoke.mjs      并行调度与持久化历史自动测试
+scripts/ocr-providers-smoke.mjs  原版 OCR 服务商配置/回退自动测试
+vendor/retain-pdf/backend/config/ocr_providers.json  原版 OCR 服务商目录（vendored unmodified）
 src/upstream.mjs             适配 normalized document、sidecar 环境/启动
 src/dsh-gateway.mjs          回环 OpenAI-compatible 网关 → DSH llm
 src/pipeline-worker.mjs      文本层/OCR/预览 worker
@@ -190,17 +198,18 @@ upstream/bridge.py           原版翻译/精修/渲染/Word 桥接（含字体�
 upstream/typst_shim.py       Typst Python 绑定 CLI shim
 upstream/typst-cache/        cmarker / mitex 预置包
 assets/fonts/source-han-serif/ 原版思源宋体 Regular/Bold + OFL
+assets/ocr/                  内嵌 PP-OCRv6 det+rec 三档模型、权重清单与 Apache-2.0 许可
 vendor/retain-pdf/           固定上游 Python/JS 源码、rpr 引擎、retainpdf2doc 及构建产物
 scripts/setup-upstream.mjs   安装 Python venv、Typst launcher、rpr 引擎
 scripts/smoke.mjs            扩展自包含 smoke
 docs/                        截图与详情图
 ```
 
-环境变量：`RETAINPDF_OCR_DET_DIR`、`RETAINPDF_OCR_REC_DIR`、`RETAINPDF_PIP_INDEX`、`RETAINPDF_NODE_BIN`（开发时指定 Node/Electron 可执行文件覆盖）；任务并发/历史：`RETAINPDF_MAX_PARALLEL_JOBS`（1–6，默认 2）、`RETAINPDF_MAX_PENDING_JOBS`（默认 8）、`RETAINPDF_HISTORY_ROOT`；路径覆盖 `RETAINPDF_UPSTREAM_ROOT`、`RETAINPDF_PYTHON`、`RETAINPDF_TYPST_BIN`、`RETAINPDF_TYPST_PACKAGE_CACHE` 仅供开发。
+环境变量：`RETAINPDF_OCR_PROVIDERS_FILE`（覆盖云端 OCR 设置文件位置，默认 `runtime/ocr-providers.json`）、`RETAIN_MINERU_API_TOKEN`、`RETAIN_PADDLE_API_TOKEN`、`RETAIN_GLM_OCR_API_TOKEN`（原版 OCR Token）、`RETAINPDF_OCR_DET_DIR`、`RETAINPDF_OCR_REC_DIR`（旧本地模型路径兼容）、`RETAINPDF_PIP_INDEX`、`RETAINPDF_NODE_BIN`（开发时指定 Node/Electron 可执行文件覆盖）；任务并发/历史：`RETAINPDF_MAX_PARALLEL_JOBS`（1–6，默认 2）、`RETAINPDF_MAX_PENDING_JOBS`（默认 8）、`RETAINPDF_HISTORY_ROOT`；路径覆盖 `RETAINPDF_UPSTREAM_ROOT`、`RETAINPDF_PYTHON`、`RETAINPDF_TYPST_BIN`、`RETAINPDF_TYPST_PACKAGE_CACHE` 仅供开发。
 
 ## English overview
 
-dsh-RetainPDF adds a RetainPDF button to the DSH session header for layout-preserving PDF translation. Drop in a PDF, choose pages (first 3 by default, up to 60 per job, 120 MB max), recognition mode and a chat model already configured in DSH. Scanned pages use local PP-OCRv6. Translation, refinement and rendering execute in a pinned upstream RetainPDF sidecar (`f358e606`, MIT): legacy and Agent engines, fast/scientific modes, pre-translation term/style preparation, context/glossary/memory modes, review-only/review-and-fix/editorial refinement, and the optional translation/table/TOC agent packages. The native upstream `rpr_fit` layout engine is the default renderer, with automatic Typst fallback; both use bundled Source Han Serif SC. The original `layout-docx`/`retainpdf2doc` pipeline exports a layout-preserving Word document alongside the translated PDF and bilingual Markdown. A loopback gateway forwards upstream OpenAI-compatible requests to DSH `ctx.llm.stream` without storing API keys. The Python 3.11 runtime (~150 MB) is provisioned with `uv` on install. v2.2 adds parallel task scheduling (default 2 concurrently, configurable 1–6; FIFO queue) and a persistent local Task Center: switch between running/queued/historical jobs, inspect live progress, reopen completed results with on-demand previews, and re-download PDF/Word/Markdown after plugin reload or DSH restart. History lives under `runtime/history`, defaults to 50 records / 30 days, and supports per-item delete and clear-finished with confirmation. Known boundaries: output is Simplified Chinese; the local OCR/text-layer adapter currently emits paragraph/heading blocks only, so table/TOC agents are wired but experimental until richer upstream structure is emitted; desktop-only library collections, sync, editable revisions/version comparison and reader chat are not ported.
+dsh-RetainPDF adds a RetainPDF button to the DSH session header for layout-preserving PDF translation. Drop in a PDF, choose pages (first 3 by default, up to 60 per job, 120 MB max), recognition mode and a chat model already configured in DSH. Scanned pages use local PP-OCRv6. Translation, refinement and rendering execute in a pinned upstream RetainPDF sidecar (`f358e606`, MIT): legacy and Agent engines, fast/scientific modes, pre-translation term/style preparation, context/glossary/memory modes, review-only/review-and-fix/editorial refinement, and the optional translation/table/TOC agent packages. The native upstream `rpr_fit` layout engine is the default renderer, with automatic Typst fallback; both use bundled Source Han Serif SC. The original `layout-docx`/`retainpdf2doc` pipeline exports a layout-preserving Word document alongside the translated PDF and bilingual Markdown. A loopback gateway forwards upstream OpenAI-compatible requests to DSH `ctx.llm.stream` without storing API keys. The Python 3.11 runtime (~150 MB) is provisioned with `uv` on install. v2.2 adds parallel task scheduling (default 2 concurrently, configurable 1–6; FIFO queue) and a persistent local Task Center: switch between running/queued/historical jobs, inspect live progress, reopen completed results with on-demand previews, and re-download PDF/Word/Markdown after plugin reload or DSH restart. History lives under `runtime/history`, defaults to 50 records / 30 days, and supports per-item delete and clear-finished with confirmation. v2.3 bundles official PaddlePaddle PP-OCRv6 Medium/Small/Tiny det+rec ONNX models (Apache-2.0, ~168 MiB) as the offline default and reuses the upstream MinerU, PaddleOCR cloud and GLM-OCR Python drivers for cloud OCR: configure API tokens/options in the UI or via upstream environment variables, choose a default provider or per-job override, with tokens kept out of job history/logs/plans. Known boundaries: output is Simplified Chinese; the local OCR/text-layer adapter currently emits paragraph/heading blocks only, so table/TOC agents are wired but experimental until richer upstream structure is emitted; local bundled OCR remains offline; cloud OCR needs the users own provider token; desktop-only library collections, sync, editable revisions/version comparison and reader chat are not ported.
 
 ## License
 

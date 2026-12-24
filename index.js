@@ -58,6 +58,7 @@ function optionsFromQuery(url, bodyJson = {}) {
     pages: get('pages', '1-3'),
     mode: get('mode', 'auto'),
     glossary: get('glossary', ''),
+    ocrProvider: get('ocrProvider', bodyJson.ocrProvider ?? ''),
     translation: bodyJson.translation,
     render: bodyJson.render,
     sessionId: get('sessionId', get('session', '')),
@@ -100,6 +101,28 @@ export function apply(ctx, config = {}) {
         { id: 'auto', name: '自动检测' }, { id: 'zh-CN', name: '简体中文' },
       ] });
     }, 'model catalog');
+
+    register('/ocr-providers', 'GET', async (req, res) => {
+      sendJson(res, 200, { ...manager.ocrProviders.catalog(), health: await manager.health() });
+    }, 'OCR provider catalog');
+
+    register('/ocr-providers/manage', 'POST', async (req, res) => {
+      let payload;
+      try {
+        const raw = await readBody(req, 128 * 1024);
+        payload = raw.length ? JSON.parse(raw.toString('utf8')) : {};
+      } catch (error) {
+        return sendError(res, error?.status || 400, `OCR 设置请求无效：${error?.message || error}`, 'bad-json');
+      }
+      try {
+        const action = String(payload.action || 'save');
+        if (action === 'save') return sendJson(res, 200, { ok: true, action, catalog: manager.ocrProviders.save(payload) });
+        if (action === 'activate') return sendJson(res, 200, { ok: true, action, catalog: manager.ocrProviders.activate(String(payload.providerId || payload.id || '')) });
+        return sendError(res, 400, `Unknown OCR provider action: ${action}`, 'bad-action');
+      } catch (error) {
+        return sendError(res, error?.status || 500, String(error?.message || error), error?.code || 'ocr-provider-error');
+      }
+    }, 'configure OCR providers');
 
     register('/jobs', 'POST', async (req, res, url) => {
       const contentType = String(req.headers['content-type'] || '').toLowerCase();

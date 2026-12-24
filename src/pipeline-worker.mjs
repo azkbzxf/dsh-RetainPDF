@@ -72,6 +72,29 @@ async function handle(method, args = {}) {
       await closeSource();
       return { ok: true };
     }
+    case 'probeOcr': {
+      // Real load + forward pass in this isolated child process. Used by the
+      // OCR model manager's "测试加载" action; a bad/custom ONNX pair cannot
+      // crash or block the DSH Host.
+      const { getOcrEngine } = await import('./ocr.mjs');
+      const steps = [];
+      const engine = await getOcrEngine({ detDir: args.detDir, recDir: args.recDir, thresholds: args.thresholds || {} }, (step) => steps.push(step));
+      const { createCanvas } = engine.canvasLib;
+      const canvas = createCanvas(512, 128);
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#111111';
+      ctx.font = '32px sans-serif';
+      ctx.fillText('OCR 123', 24, 68);
+      const boxes = await engine.detect(canvas);
+      const rec = await engine.recognizeBox(canvas, { x0: 20, y0: 24, x1: 360, y1: 90 });
+      return {
+        ok: true, dictSize: Array.isArray(engine.dict) ? engine.dict.length : 0,
+        detBoxes: Array.isArray(boxes) ? boxes.length : 0, detOptions: engine.detOpts,
+        recRan: true, recText: rec?.text || '', steps,
+      };
+    }
     case 'shutdown': {
       await closeSource();
       return { shutdown: true };

@@ -178,7 +178,7 @@ export async function resolveRuntimeStatus() {
  * gateway) and the upstream Typst/pikepdf renderer, then return translated
  * text keyed by the plugin's original block ids.
  */
-export async function runUpstreamPipeline({ ctx, selection, layouts, originalFile, pages, docName, pageNumbers, jobDir, targetLanguage, glossary, upstreamOptions = {}, modelLabel, signal, onProgress = () => {} }) {
+export async function runUpstreamPipeline({ ctx, selection, layouts, originalFile, pages, docName, pageNumbers, jobDir, targetLanguage, glossary, upstreamOptions = {}, modelLabel, signal, cloudOcr = null, onProgress = () => {} }) {
   const status = await resolveRuntimeStatus();
   if (!status.ready) {
     const missing = Object.entries(status.checks).filter(([, ok]) => !ok).map(([name]) => name);
@@ -191,9 +191,11 @@ export async function runUpstreamPipeline({ ctx, selection, layouts, originalFil
   for (const sub of ['source', 'ocr/normalized', 'translated', 'rendered', 'artifacts', 'logs', 'specs']) {
     await fsp.mkdir(path.join(jobRoot, sub), { recursive: true });
   }
-  const document = buildUpstreamDocument(layouts, { documentId: path.basename(jobDir) });
   const docPath = path.join(jobRoot, 'ocr', 'normalized', 'document.v1.json');
-  await fsp.writeFile(docPath, JSON.stringify(document, null, 2), 'utf8');
+  if (!cloudOcr) {
+    const document = buildUpstreamDocument(layouts, { documentId: path.basename(jobDir) });
+    await fsp.writeFile(docPath, JSON.stringify(document, null, 2), 'utf8');
+  }
 
   const planPath = path.join(jobRoot, 'specs', 'bridge.plan.json');
   const checked = normalizeUpstreamOptions(upstreamOptions);
@@ -203,7 +205,7 @@ export async function runUpstreamPipeline({ ctx, selection, layouts, originalFil
     originalFile,
     outputFile: path.join(jobDir, 'translated.pdf'),
     pages: pageNumbers,
-    pageNumbers: layouts.map((p) => p.pageNumber),
+    pageNumbers: layouts.length ? layouts.map((p) => p.pageNumber) : pageNumbers,
     docName,
     targetLanguage: targetLanguage || 'zh-CN',
     glossary: glossary || '',
@@ -214,6 +216,9 @@ export async function runUpstreamPipeline({ ctx, selection, layouts, originalFil
     workers: checked.translation.workers,
     batchSize: checked.translation.batchSize,
     mode: checked.translation.mode,
+    // Provider id and client-settable options only. The API token is passed
+    // through the child environment and never written to the plan/history.
+    cloudOcr: cloudOcr ? { provider: cloudOcr.provider, options: cloudOcr.options || {} } : null,
   };
   await fsp.writeFile(planPath, JSON.stringify(plan, null, 2), 'utf8');
 
@@ -245,6 +250,8 @@ export async function runUpstreamPipeline({ ctx, selection, layouts, originalFil
     RETAINPDF2DOC_CLI: path.join(runtime.upstreamRoot, 'backend', 'packages', 'retainpdf2doc', 'dist', 'cli.mjs'),
     RETAINPDF_GATEWAY_TOKEN: 'dsh-local-gateway',
     OUTPUT_ROOT: path.join(jobRoot, 'state'),
+    RETAIN_OCR_PROVIDER_CONFIG: path.join(runtime.upstreamRoot, 'backend', 'config', 'ocr_providers.json'),
+    ...(cloudOcr?.credential ? { RETAINPDF_OCR_TOKEN: cloudOcr.credential } : {}),
   };
   try {
     return await new Promise((resolve, reject) => {

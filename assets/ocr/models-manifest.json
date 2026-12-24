@@ -1,0 +1,121 @@
+{
+  "schema": "retainpdf-ocr-manifest-v1",
+  "family": "PP-OCRv6",
+  "provider": "PaddlePaddle / PaddleOCR",
+  "license": "Apache-2.0",
+  "licenseSources": [
+    "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det_onnx",
+    "https://github.com/PaddlePaddle/PaddleOCR/blob/main/LICENSE"
+  ],
+  "bundledDefault": "medium",
+  "tiers": [
+    "medium",
+    "small",
+    "tiny"
+  ],
+  "note": "Official PP-OCRv6 ONNX detection and recognition weights, unmodified. Bundled for offline local OCR; see THIRD_PARTY_NOTICES.md.",
+  "models": [
+    {
+      "tier": "medium",
+      "kind": "det",
+      "directory": "PP-OCRv6_medium_det_onnx_infer",
+      "source": "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det_onnx",
+      "files": {
+        "inference.onnx": {
+          "bytes": 62032837,
+          "sha256": "EB13B44B25BB36F89528B68720AF8A61D9CF381176107F465DB1757B65D086E1"
+        },
+        "inference.yml": {
+          "bytes": 886,
+          "sha256": "7298D5EAD546584AF2504D03355F881AC7A7BC0EB1E282D3E159277C1D0AF871"
+        }
+      }
+    },
+    {
+      "tier": "medium",
+      "kind": "rec",
+      "directory": "PP-OCRv6_medium_rec_onnx_infer",
+      "source": "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx",
+      "files": {
+        "inference.onnx": {
+          "bytes": 76554979,
+          "sha256": "9C09ABF0957F7968C7586464B7397B84AD2387A0497A351AF40E9ACC71B673BA"
+        },
+        "inference.yml": {
+          "bytes": 150580,
+          "sha256": "991B700FACF5B50A7DE193468207D5F4255B538DDE0D312AE3B7C7A9B6873129"
+        }
+      }
+    },
+    {
+      "tier": "small",
+      "kind": "det",
+      "directory": "PP-OCRv6_small_det_onnx_infer",
+      "source": "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det_onnx",
+      "files": {
+        "inference.onnx": {
+          "bytes": 9880512,
+          "sha256": "D73E0058B7A8086BBD57F3D10B8BCD4FF95363F67E06E2762B5E814FE9C9410E"
+        },
+        "inference.yml": {
+          "bytes": 885,
+          "sha256": "193F435274BF9F0B5F71A929BBFBCF148282DF7E633B34E7C373E8F44741B516"
+        }
+      }
+    },
+    {
+      "tier": "small",
+      "kind": "rec",
+      "directory": "PP-OCRv6_small_rec_onnx_infer",
+      "source": "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx",
+      "files": {
+        "inference.onnx": {
+          "bytes": 21159378,
+          "sha256": "5435FD747C9E0EFE15A96D0B378D5BD157E9492ED8FD80EDF08F30D02FA24634"
+        },
+        "inference.yml": {
+          "bytes": 150579,
+          "sha256": "AB078671BB49F06228EADCCD34F1BB501E157F7A047095FFB943BA81512C77D1"
+        }
+      }
+    },
+    {
+      "tier": "tiny",
+      "kind": "det",
+      "directory": "PP-OCRv6_tiny_det_onnx_infer",
+      "source": "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx",
+      "files": {
+        "inference.onnx": {
+          "bytes": 1780590,
+          "sha256": "193BAB7A04FCA699A6C82E6ABB5B81BDB28177F0ABD4062552B04908DAFB19F8"
+        },
+        "inference.yml": {
+          "bytes": 883,
+          "sha256": "3AC018BE6F97499A08FAA3BBDEB33640968D9307F6736D152902747A9F259593"
+        }
+      }
+    },
+    {
+      "tier": "tiny",
+      "kind": "rec",
+      "directory": "PP-OCRv6_tiny_rec_onnx_infer",
+      "source": "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx",
+      "files": {
+        "inference.onnx": {
+          "bytes": 4462639,
+          "sha256": "9EF676D6ED3C88256A2D92C640C44F25B0C40947E111B14B8BE8F594091563E6"
+        },
+        "inference.yml": {
+          "bytes": 55571,
+          "sha256": "66170210BAD538E83FFF3C4A3867E547D6BF20B50D64B20347C4B913F3034EA1"
+        }
+      }
+    }
+  ],
+  "licenseFiles": {
+    "LICENSE-Apache-2.0.txt": {
+      "bytes": 11376,
+      "sha256": "3840C5C0C61C294264D2DD77B8777BE6DDD90121EF4E0E64ABCD22EDEA581D6E"
+    }
+  }
+}

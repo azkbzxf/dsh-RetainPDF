@@ -225,6 +225,44 @@ window.__ModuleLoader__.load({
         'tasks.retention': '历史仅保存在本机：保留最近 {limit} 条、最多 {days} 天。可删除单条，或一键清空已结束记录；卸载插件不会删除历史。',
         'tasks.otherActive': '另有 {count} 个并行任务',
         'tasks.activeCount': '{count} 个运行中或排队',
+        'ocr.providerLabel': 'OCR 服务商 / 模型',
+        'ocr.openSettings': '配置 OCR 云端服务',
+        'ocr.closeSettings': '收起设置',
+        'ocr.followDefault': '跟随默认设置 · {name}',
+        'ocr.cloudTag': '云端 · 原版驱动',
+        'ocr.modeOffHint': '仅文本层模式不使用 OCR 服务；自动/强制模式会按所选服务处理。',
+        'ocr.providerHint': '默认使用离线内置 PP-OCRv6；配置 Token 后可为当前任务选择原版 MinerU、PaddleOCR 云端或 GLM-OCR 驱动。',
+        'ocr.loadFailed': 'OCR 服务配置加载失败：{msg}',
+        'ocr.title': 'OCR 云端服务设置（原版驱动）',
+        'ocr.subtitle': '直接复用原版 RetainPDF 的 MinerU / PaddleOCR / GLM-OCR 驱动和协议。API Token 只保存在本机配置文件中，不写入任务历史或日志。',
+        'ocr.refresh': '刷新',
+        'ocr.defaultBadge': '当前默认',
+        'ocr.builtinDesc': '插件内嵌 PP-OCRv6，离线可用，无需 API Token',
+        'ocr.ready': '已配置，可用',
+        'ocr.notConfigured': '尚未配置 Token',
+        'ocr.docs': '获取 Token / 文档',
+        'ocr.setDefault': '设为默认',
+        'ocr.activated': '已设为默认 OCR 服务，新任务生效。',
+        'ocr.configure': '配置',
+        'ocr.cancel': '取消',
+        'ocr.tokenLabel': 'API Token',
+        'ocr.tokenFromEnv': '已由环境变量 {env} 提供；输入新 Token 可覆盖',
+        'ocr.tokenSavedHint': '已在本机保存；留空则保持当前 Token，输入新值可替换',
+        'ocr.clearToken': '清除已保存 Token',
+        'ocr.tokenCleared': '已清除本机保存的 Token',
+        'ocr.save': '保存参数',
+        'ocr.saved': '已保存该服务配置',
+        'ocr.saveDefault': '保存并设为默认',
+        'ocr.savedActivated': '已保存 Token/参数并设为默认，新任务生效。',
+        'ocr.tokenLocalNote': 'Token 仅存于本机 runtime/ocr-providers.json',
+        'ocr.foot': '内置 PP-OCRv6 始终作为离线兜底保留；云端服务由原版 Python/HTTP 驱动执行，失败时任务会明确报错，不会静默改发到其他服务。环境变量：RETAIN_MINERU_API_TOKEN、RETAIN_PADDLE_API_TOKEN、RETAIN_GLM_OCR_API_TOKEN。',
+        'ocr.opt.mineru.model_version': '模型版本（如 vlm / pipeline）',
+        'ocr.opt.mineru.language': '文档语言（如 ch / en）',
+        'ocr.opt.mineru.disable_formula': '关闭公式识别',
+        'ocr.opt.mineru.disable_table': '关闭表格识别',
+        'ocr.opt.paddle.transport': '传输方式',
+        'ocr.opt.paddle.paddle_api_url': '自定义 Paddle API 地址（留空用官方地址）',
+        'ocr.opt.paddle.paddle_model': 'PaddleOCR 云端模型',
         'result.warnings': '{count} 条提醒',
         'result.warningHint': '部分内容可能未被模型正确翻译、页面没有检测到文本，或译文过长被截断；未翻译的块保留原文。请对照原文核对。',
         'result.viewerSource': '原文',
@@ -460,6 +498,44 @@ window.__ModuleLoader__.load({
         'tasks.retention': 'History stays on this device: keep the latest {limit} records for up to {days} days. Delete individual items or clear finished history at any time; uninstalling the plugin keeps history.',
         'tasks.otherActive': '{count} more parallel job(s)',
         'tasks.activeCount': '{count} running or queued',
+        'ocr.providerLabel': 'OCR provider / model',
+        'ocr.openSettings': 'Configure cloud OCR',
+        'ocr.closeSettings': 'Hide settings',
+        'ocr.followDefault': 'Use default · {name}',
+        'ocr.cloudTag': 'cloud · upstream driver',
+        'ocr.modeOffHint': 'Text-layer-only mode does not use an OCR provider.',
+        'ocr.providerHint': 'Offline PP-OCRv6 is the default. After configuring a token, this job can use the upstream MinerU, PaddleOCR cloud or GLM-OCR driver.',
+        'ocr.loadFailed': 'Could not load OCR provider settings: {msg}',
+        'ocr.title': 'Cloud OCR settings (upstream drivers)',
+        'ocr.subtitle': 'Reuses the original RetainPDF MinerU / PaddleOCR / GLM-OCR drivers and protocols. API tokens are stored only in the local config file and never written to job history or logs.',
+        'ocr.refresh': 'Refresh',
+        'ocr.defaultBadge': 'Default',
+        'ocr.builtinDesc': 'Bundled PP-OCRv6, works offline with no API token',
+        'ocr.ready': 'Configured and ready',
+        'ocr.notConfigured': 'Token not configured',
+        'ocr.docs': 'Get token / docs',
+        'ocr.setDefault': 'Set default',
+        'ocr.activated': 'Default OCR provider updated for new jobs.',
+        'ocr.configure': 'Configure',
+        'ocr.cancel': 'Cancel',
+        'ocr.tokenLabel': 'API Token',
+        'ocr.tokenFromEnv': 'Provided by {env}; enter a new token to override',
+        'ocr.tokenSavedHint': 'Saved locally; leave blank to keep it, enter a new value to replace',
+        'ocr.clearToken': 'Clear saved token',
+        'ocr.tokenCleared': 'Saved token cleared',
+        'ocr.save': 'Save options',
+        'ocr.saved': 'Provider settings saved',
+        'ocr.saveDefault': 'Save & set default',
+        'ocr.savedActivated': 'Token/options saved and set as default for new jobs.',
+        'ocr.tokenLocalNote': 'Token stays in local runtime/ocr-providers.json',
+        'ocr.foot': 'Bundled PP-OCRv6 always remains available offline. Cloud services run through the upstream Python/HTTP drivers; failures are reported explicitly and never silently sent to another provider. Environment variables: RETAIN_MINERU_API_TOKEN, RETAIN_PADDLE_API_TOKEN, RETAIN_GLM_OCR_API_TOKEN.',
+        'ocr.opt.mineru.model_version': 'Model version (e.g. vlm / pipeline)',
+        'ocr.opt.mineru.language': 'Document language (e.g. ch / en)',
+        'ocr.opt.mineru.disable_formula': 'Disable formula recognition',
+        'ocr.opt.mineru.disable_table': 'Disable table recognition',
+        'ocr.opt.paddle.transport': 'Transport',
+        'ocr.opt.paddle.paddle_api_url': 'Custom Paddle API URL (empty = official)',
+        'ocr.opt.paddle.paddle_model': 'PaddleOCR cloud model',
         'result.warnings': '{count} notices',
         'result.warningHint': 'Some content may not have been translated correctly, a page may have had no detected text, or a long translation may have been shortened. Untranslated blocks keep their source text. Compare them with the original.',
         'result.viewerSource': 'Original',
@@ -516,7 +592,7 @@ window.__ModuleLoader__.load({
       engine: 'rpr_fit', mode: 'auto', fontFamily: 'Source Han Serif SC', bodyFontSizeFactor: 0.95, bodyLeadingFactor: 1.08,
       fontUnifyMode: 'role_min', sourceCleanupStrategy: 'pikepdf_text_strip', pdfCompressDpi: 0, compileWorkers: 1,
     };
-    const initialOptions = { target: 'auto', pages: '1-3', mode: 'auto', provider: '', model: '', glossary: '', translation: { ...defaultTranslationOptions }, render: { ...defaultRenderOptions } };
+    const initialOptions = { target: 'auto', pages: '1-3', mode: 'auto', provider: '', model: '', glossary: '', ocrProvider: '', translation: { ...defaultTranslationOptions }, render: { ...defaultRenderOptions } };
     function freshState(sessionId = null) {
       return {
         open: false, sessionId, phase: 'setup', jobId: null, job: null, result: null, error: null, file: null,
@@ -580,6 +656,12 @@ window.__ModuleLoader__.load({
     }
     async function apiPost(path) {
       const response = await fetch(API + path, { method: 'POST', credentials: 'same-origin', headers: { accept: 'application/json' } });
+      const data = await readJson(response);
+      if (!response.ok || data.ok === false) throw new Error(data.message || data.error || `HTTP ${response.status}`);
+      return data;
+    }
+    async function apiPostJson(path, payload) {
+      const response = await fetch(API + path, { method: 'POST', credentials: 'same-origin', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify(payload || {}) });
       const data = await readJson(response);
       if (!response.ok || data.ok === false) throw new Error(data.message || data.error || `HTTP ${response.status}`);
       return data;
@@ -662,7 +744,63 @@ window.__ModuleLoader__.load({
     }
 
     // ---------------------------------------------------------------- setup --
+    function OcrProviderSettings({ t, catalog, error, onRefresh }) {
+      const [editId, setEditId] = useState('');
+      const [token, setToken] = useState('');
+      const [values, setValues] = useState({});
+      const [busy, setBusy] = useState('');
+      const [message, setMessage] = useState('');
+      const [failure, setFailure] = useState('');
+      const providers = catalog?.providers || [];
+      const openFor = (p) => { setEditId(p.id); setToken(''); setValues({ ...p.values }); setMessage(''); setFailure(''); };
+      const request = async (payload, okMessage) => {
+        if (busy) return;
+        setBusy(payload.providerId || 'builtin'); setMessage(''); setFailure('');
+        try {
+          const data = await apiPostJson('/ocr-providers/manage', payload);
+          onRefresh?.(); setMessage(okMessage);
+          if (data.catalog) setEditId(payload.action === 'save' ? '' : editId);
+        } catch (e) { setFailure(e.message || String(e)); } finally { setBusy(''); }
+      };
+      return h('div', { className: 'rp-ocr-settings' },
+        h('div', { className: 'rp-ocr-settings-head' }, h('div', null, h('strong', null, t('ocr.title')), h('p', null, t('ocr.subtitle'))), h('button', { type: 'button', className: 'rp-icon-text-btn', onClick: onRefresh, disabled: Boolean(busy) }, h(Icon, { name: 'refresh', size: 13 }), t('ocr.refresh'))),
+        error ? h('div', { className: 'rp-inline-error', role: 'alert' }, h(Icon, { name: 'alert', size: 14 }), h('span', null, error)) : null,
+        message ? h('div', { className: 'rp-ocr-ok', role: 'status' }, h(Icon, { name: 'check', size: 13 }), h('span', null, message)) : null,
+        failure ? h('div', { className: 'rp-inline-error', role: 'alert' }, h(Icon, { name: 'alert', size: 14 }), h('span', null, failure)) : null,
+        providers.map((p) => h('div', { key: p.id, className: `rp-ocr-provider${p.id === catalog?.activeProvider ? ' is-active' : ''}` },
+          h('div', { className: 'rp-ocr-provider-row' },
+            h('div', null, h('div', { className: 'rp-ocr-provider-name' }, p.name, p.id === catalog?.activeProvider ? h('span', { className: 'rp-ocr-badge' }, t('ocr.defaultBadge')) : null), h('div', { className: 'rp-ocr-provider-meta' }, p.id === 'builtin' ? t('ocr.builtinDesc') : `${p.credential?.env || ''} · ${p.ready ? t('ocr.ready') : t('ocr.notConfigured')}`), p.docsUrl && p.id !== 'builtin' ? h('a', { className: 'rp-ocr-doc-link', href: p.docsUrl, target: '_blank', rel: 'noreferrer' }, t('ocr.docs')) : null),
+            h('div', { className: 'rp-ocr-provider-actions' },
+              p.id !== catalog?.activeProvider ? h('button', { type: 'button', className: 'rp-btn rp-btn-outline rp-btn-small', disabled: Boolean(busy) || !p.ready, onClick: () => request({ action: 'activate', providerId: p.id }, t('ocr.activated')) }, t('ocr.setDefault')) : null,
+              p.id !== 'builtin' ? h('button', { type: 'button', className: 'rp-btn rp-btn-ghost rp-btn-small', disabled: Boolean(busy), onClick: () => (editId === p.id ? setEditId('') : openFor(p)) }, editId === p.id ? t('ocr.cancel') : t('ocr.configure')) : null,
+            ),
+          ),
+          editId === p.id ? h('div', { className: 'rp-ocr-provider-form' },
+            h('label', { className: 'rp-ocr-field' }, h('span', null, t('ocr.tokenLabel')), h('input', { className: 'rp-input', type: 'password', autoComplete: 'off', value: token, placeholder: p.credential?.source === 'env' && !p.credential?.saved ? t('ocr.tokenFromEnv', { env: p.credential.env }) : p.credential?.saved ? t('ocr.tokenSavedHint') : (p.credential?.env || ''), onChange: (e) => setToken(e.target.value), 'aria-label': `${p.name} ${t('ocr.tokenLabel')}` }),
+              p.credential?.saved ? h('button', { type: 'button', className: 'rp-icon-text-btn', disabled: Boolean(busy), onClick: () => request({ action: 'save', providerId: p.id, options: values, token: '' }, t('ocr.tokenCleared')) }, t('ocr.clearToken')) : null,
+            ),
+            ...p.options.map((spec) => spec.type === 'boolean'
+              ? h('label', { key: spec.name, className: 'rp-ocr-check' }, h('input', { type: 'checkbox', checked: Boolean(values[spec.name]), onChange: (e) => setValues((old) => ({ ...old, [spec.name]: e.target.checked })) }), h('span', null, t(`ocr.opt.${p.id}.${spec.name}`)))
+              : h('label', { key: spec.name, className: 'rp-ocr-field' }, h('span', null, t(`ocr.opt.${p.id}.${spec.name}`)),
+                  spec.choices ? h('select', { className: 'rp-input', value: values[spec.name] ?? '', onChange: (e) => setValues((old) => ({ ...old, [spec.name]: e.target.value })) }, spec.choices.map((c) => h('option', { key: c, value: c }, c)))
+                    : h('input', { className: 'rp-input', type: spec.type === 'number' ? 'number' : 'text', value: values[spec.name] ?? '', placeholder: String(spec.default ?? ''), onChange: (e) => setValues((old) => ({ ...old, [spec.name]: e.target.value })) }),
+                )),
+            h('div', { className: 'rp-ocr-form-actions' },
+              h('span', { className: 'rp-ocr-token-note' }, t('ocr.tokenLocalNote')),
+              h('button', { type: 'button', className: 'rp-btn rp-btn-outline rp-btn-small', disabled: Boolean(busy), onClick: () => request({ action: 'save', providerId: p.id, options: values, ...(token ? { token } : {}) }, t('ocr.saved')) }, t('ocr.save')),
+              h('button', { type: 'button', className: 'rp-btn rp-btn-primary rp-btn-small', disabled: Boolean(busy), onClick: () => request({ action: 'save', providerId: p.id, options: values, ...(token ? { token } : {}), activate: true }, t('ocr.savedActivated')) }, t('ocr.saveDefault')),
+            ),
+          ) : null,
+        )),
+        h('div', { className: 'rp-ocr-foot' }, t('ocr.foot')),
+      );
+    }
     function SetupView({ t, state, models, health, healthError, infoError, loadingInfo, onReloadModels }) {
+      const [ocrCatalog, setOcrCatalog] = useState(null);
+      const [ocrError, setOcrError] = useState(null);
+      const [ocrOpen, setOcrOpen] = useState(false);
+      const loadOcr = useCallback(() => { apiGet('/ocr-providers').then((data) => { setOcrCatalog(data); setOcrError(null); }).catch((e) => setOcrError(e.message || String(e))); }, []);
+      useEffect(() => { loadOcr(); }, [loadOcr]);
       const inputRef = useRef(null);
       const [dragging, setDragging] = useState(false);
       const [glossaryOpen, setGlossaryOpen] = useState(Boolean(state.options.glossary));
@@ -729,6 +867,7 @@ window.__ModuleLoader__.load({
           const metadata = new TextEncoder().encode(JSON.stringify({
             filename: file.name, target: options.target, targetLanguage: options.target, pages: options.pages.trim(), mode: options.mode,
             provider: options.provider, model: options.model, glossary: options.glossary || '',
+            ocrProvider: options.ocrProvider || '',
             translation: transOptions, render: renderOptions,
             sessionId: state.sessionId || '',
           }));
@@ -839,6 +978,22 @@ window.__ModuleLoader__.load({
                 }, t(labelKey))),
               ),
               h('div', { className: 'rp-field-hint' }, t(options.mode === 'auto' ? 'mode.autoHint' : options.mode === 'force' ? 'mode.forceHint' : 'mode.offHint')),
+            ),
+            h('div', { className: 'rp-field rp-ocr-field' },
+              h('div', { className: 'rp-label-row' },
+                h('span', { className: 'rp-label' }, t('ocr.providerLabel')),
+                h('button', { type: 'button', className: 'rp-icon-text-btn', onClick: () => setOcrOpen(!ocrOpen), 'aria-expanded': ocrOpen ? 'true' : 'false' }, h(Icon, { name: 'shield', size: 13 }), ocrOpen ? t('ocr.closeSettings') : t('ocr.openSettings')),
+              ),
+              h('span', { className: 'rp-select-wrap' },
+                h('select', { className: 'rp-input rp-select', 'aria-label': t('ocr.providerLabel'), value: options.ocrProvider || '', disabled: options.mode === 'off', onChange: (e) => setOption('ocrProvider', e.target.value) },
+                  h('option', { value: '' }, t('ocr.followDefault', { name: ocrCatalog?.activeName || 'PP-OCRv6' })),
+                  (ocrCatalog?.providers || []).filter((p) => p.ready).map((p) => h('option', { key: p.id, value: p.id }, p.id === 'builtin' ? `${p.name}` : `${p.name}（${t('ocr.cloudTag')}）`)),
+                ),
+                h(Icon, { name: 'chevron', size: 14 }),
+              ),
+              h('div', { className: 'rp-field-hint' }, options.mode === 'off' ? t('ocr.modeOffHint') : t('ocr.providerHint')),
+              ocrError ? h('div', { className: 'rp-field-hint rp-field-error', role: 'alert' }, t('ocr.loadFailed', { msg: ocrError })) : null,
+              ocrOpen ? h(OcrProviderSettings, { t, catalog: ocrCatalog, error: ocrError, onRefresh: () => { loadOcr(); onReloadModels?.(); } }) : null,
             ),
             h('div', { className: 'rp-field' },
               h('div', { className: 'rp-label-row' },
@@ -1744,6 +1899,27 @@ window.__ModuleLoader__.load({
 .rp-tasks-empty p{margin:0 0 8px;font-size:12px;line-height:1.7;max-width:430px}
 .rp-tasks-foot{flex:none;display:flex;align-items:flex-start;gap:6px;padding-top:9px;border-top:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.17));font-size:10.5px;line-height:1.55;color:var(--dsw-alias-label-secondary,#667085)}
 .rp-tasks-foot svg{flex:none;margin-top:2px;opacity:.8}
+.rp-ocr-settings{margin-top:4px;padding:10px;border-radius:11px;border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.22));background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.045));display:flex;flex-direction:column;gap:8px;max-height:330px;overflow:auto}
+.rp-ocr-settings-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.rp-ocr-settings-head strong{font-size:12px;color:var(--dsw-alias-label-primary,#182230)}
+.rp-ocr-settings-head p{margin:3px 0 0;font-size:10.5px;line-height:1.55;color:var(--dsw-alias-label-secondary,#667085)}
+.rp-ocr-ok{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dsw-alias-state-success-primary,#16805a)}
+.rp-ocr-provider{padding:8px 9px;border-radius:9px;border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.18));background:var(--dsw-alias-bg-layer-1,#fff);display:flex;flex-direction:column;gap:7px}
+.rp-ocr-provider.is-active{border-color:color-mix(in srgb,#146f80 40%,var(--dsw-alias-border-l1,rgba(127,127,127,.2)))}
+.rp-ocr-provider-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rp-ocr-provider-name{font-size:11.5px;font-weight:700;color:var(--dsw-alias-label-primary,#182230);display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.rp-ocr-badge{font-size:9.5px;padding:1px 6px;border-radius:99px;background:color-mix(in srgb,#146f80 12%,transparent);color:#146f80;font-weight:600}
+.rp-ocr-provider-meta{font-size:10px;line-height:1.5;color:var(--dsw-alias-label-secondary,#667085);margin-top:2px;overflow-wrap:anywhere}
+.rp-ocr-doc-link{font-size:10px;color:#146f80;margin-left:6px}
+.rp-ocr-provider-actions{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.rp-ocr-provider-actions .rp-btn{height:26px;padding:0 8px;font-size:10.5px;border-radius:7px}
+.rp-ocr-provider-form{display:grid;grid-template-columns:1fr 1fr;gap:7px 8px;padding-top:7px;border-top:1px dashed var(--dsw-alias-border-l1,rgba(127,127,127,.2))}
+.rp-ocr-field{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:10.5px;color:var(--dsw-alias-label-secondary,#667085)}
+.rp-ocr-field .rp-input{font-size:11px;height:30px}
+.rp-ocr-check{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dsw-alias-label-primary,#182230);align-self:end;padding-bottom:6px}
+.rp-ocr-form-actions{grid-column:1 / -1;display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap}
+.rp-ocr-token-note{font-size:10px;color:var(--dsw-alias-label-secondary,#667085);margin-right:auto}
+.rp-ocr-foot{font-size:10px;line-height:1.6;color:var(--dsw-alias-label-secondary,#667085)}
 @media (max-width:1080px){.rp-inspector{width:268px}.rp-pages.is-side{gap:14px}.rp-pages.is-side .rp-paper-figure{width:calc(50% - 7px)}.rp-status-chip .rp-status-text:nth-of-type(2),.rp-status-chip .rp-sep{display:none}.rp-capacity-note{margin-left:0;width:100%}}
 @media (max-width:900px){.rp-backdrop{padding:10px}.rp-sheet{border-radius:18px}.rp-hero-art{display:none}.rp-setup-grid{grid-template-columns:1fr}.rp-status-chip{display:none}.rp-launcher-label{display:none}.rp-result-body{flex-direction:column}.rp-inspector{width:auto;max-height:220px;border-left:0;border-top:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.2))}.rp-result-head{padding:11px 14px 8px}.rp-result-facts{padding:0 14px 9px}.rp-running-card{padding:20px 18px 16px}.rp-running-foot{flex-direction:column;align-items:stretch}.rp-running-hint{text-align:center}.rp-setup-scroll{padding:14px}.rp-hero{padding:17px 18px}.rp-viewer-toolbar{padding:7px 10px}.rp-paper-stage{padding:12px}.rp-result-actions{width:100%;justify-content:flex-end}}
 @media (max-width:620px){.rp-field-row{grid-template-columns:1fr}.rp-brand-badge{display:none}.rp-pages.is-side{flex-direction:column;align-items:center}.rp-pages.is-side .rp-paper-figure{width:min(100%,440px)}.rp-view-tabs{display:none}.rp-file-card{flex-wrap:wrap}.rp-file-actions{flex-direction:row;width:100%;justify-content:flex-end}.rp-result-sub{display:none}.rp-result-actions .rp-btn{flex:1}.rp-running-pct{font-size:34px}.rp-running-doc{align-items:flex-start}}

@@ -154,6 +154,59 @@ def build_glossary_entries(raw_text: str):
     return entries
 
 
+def run_upstream_cloud_ocr(plan: dict, job_root: Path, source_pdf: Path) -> Path:
+    """Delegate cloud OCR to the original RetainPDF provider drivers.
+
+    The drivers, normalization adapters and provider catalog all come from the
+    vendored upstream source. The API token is read from the sidecar process
+    environment (never written into the plan or job history).
+    """
+    from types import SimpleNamespace
+
+    cloud = plan.get("cloudOcr") or {}
+    provider = str(cloud.get("provider") or "").strip().lower()
+    options = dict(cloud.get("options") or {})
+    token = str(os.environ.get("RETAINPDF_OCR_TOKEN") or "").strip()
+    if not token:
+        raise RuntimeError(f"OCR provider {provider} has no API token in the job environment")
+    args = SimpleNamespace(
+        workflow="translate", provider=provider,
+        file_path=str(source_pdf), file_url="",
+        mineru_token=token if provider == "mineru" else "",
+        paddle_token=token if provider == "paddle" else "",
+        ocr_credential=token,
+        model_version=str(options.get("model_version") or "vlm"),
+        paddle_api_url=str(options.get("paddle_api_url") or ""),
+        paddle_model=str(options.get("paddle_model") or ""),
+        is_ocr=True,
+        disable_formula=bool(options.get("disable_formula", False)),
+        disable_table=bool(options.get("disable_table", False)),
+        language=str(options.get("language") or "ch"),
+        page_ranges="", stream_pages=False, data_id="", no_cache=False, cache_tolerance=0,
+        extra_formats="", poll_interval=2, poll_timeout=3600,
+        ocr_provider_options=options,
+        job_root=str(job_root), source_dir=str(job_root / "source"), ocr_dir=str(job_root / "ocr"),
+        translated_dir=str(job_root / "translated"), rendered_dir=str(job_root / "rendered"),
+        artifacts_dir=str(job_root / "artifacts"), logs_dir=str(job_root / "logs"),
+    )
+    emit("translating", 0.02, f"正在调用原版 RetainPDF {provider} OCR 驱动处理所选页面…")
+    from retainpdf_pipeline.ocr.ocr_provider.provider_pipeline import run_paddle_provider
+    from retainpdf_pipeline.ocr.ocr_provider.drivers import run_registered_ocr_provider
+    try:
+        if provider == "paddle":
+            result = run_paddle_provider(args)
+        else:
+            result = run_registered_ocr_provider(provider, args, paddle_driver=run_paddle_provider)
+    except Exception as error:
+        first = str(error).strip().splitlines()[0] if str(error).strip() else type(error).__name__
+        raise RuntimeError(f"{provider} 云端 OCR 失败：{first}") from error
+    normalized = Path(result.normalized_json_path).resolve()
+    if not normalized.is_file():
+        raise RuntimeError(f"{provider} provider did not produce normalized document.v1.json")
+    emit("translating", 0.06, f"原版 {provider} OCR 已完成并产出 normalized document，开始翻译…")
+    return normalized
+
+
 def run(plan_path: Path) -> int:
     configure_upstream_paths()
     plan = json.loads(Path(plan_path).read_text(encoding="utf-8"))
@@ -170,6 +223,8 @@ def run(plan_path: Path) -> int:
 
     emit("translating", 0.0, "准备原版 RetainPDF 翻译引擎…")
     build_selected_source(original_pdf, page_numbers, source_pdf)
+    if plan.get("cloudOcr"):
+        doc_path = run_upstream_cloud_ocr(plan, job_root, source_pdf)
 
     # ---- Upstream translation engine (prompts, protection, validation, repair) ----
     from retainpdf_translation.workflow.execution import TranslationExecutionRequest, execute_translation_request

@@ -14,6 +14,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { resolveTargetLanguage, buildBilingualMarkdown, TARGET_LANGUAGES, listConfiguredModels } from './translator.mjs';
 import { ocrTestInfo } from './ocr.mjs';
+import { OcrProviderStore } from './ocr-providers.mjs';
 import { PipelineWorker } from './worker-client.mjs';
 import { runUpstreamPipeline, resolveRuntimeStatus, PLUGIN_ROOT } from './upstream.mjs';
 import { normalizeUpstreamOptions } from './options.mjs';
@@ -77,6 +78,7 @@ export class JobManager {
     this.config = config;
     this.jobs = new Map();
     this.previewCache = new Map();
+    this.ocrProviders = config.ocrProviderStore || new OcrProviderStore({ config });
     // Persistent local history. Python (PyMuPDF/Typst sidecar) must be able to
     // write here, so keep it under the plugin-local runtime directory rather
     // than the Windows user Temp directory where the sidecar can be denied.
@@ -255,7 +257,12 @@ export class JobManager {
 
   async health() {
     let ocr = { detReady: false, recReady: false, detDir: '', recDir: '' };
-    try { ocr = await ocrTestInfo({ detDir: this.config.ocrDetDir, recDir: this.config.ocrRecDir }); } catch {}
+    try {
+      const local = await ocrTestInfo({ detDir: this.config.ocrDetDir, recDir: this.config.ocrRecDir });
+      const provider = this.ocrProviders.health();
+      const label = this.ocrProviders.label(provider.id, provider.values);
+      ocr = { ...local, detReady: provider.id === 'builtin' ? local.detReady : provider.ready, recReady: provider.id === 'builtin' ? local.recReady : provider.ready, localReady: Boolean(local.detReady && local.recReady), provider: provider.id, providerName: provider.name, providerLabel: label, profileName: label, ocrProfileName: label };
+    } catch {}
     const models = await listConfiguredModels(this.ctx, null);
     let upstream = { ready: false, checks: {} };
     try {
@@ -267,6 +274,7 @@ export class JobManager {
       service: 'dsh-retainpdf',
       version: this.config.version || '2.2.0',
       ocr,
+      ocrProviders: { activeId: this.ocrProviders.activeProvider, activeName: this.ocrProviders.definition(this.ocrProviders.activeProvider)?.name || '', items: this.ocrProviders.catalog().providers.map((p) => ({ id: p.id, name: p.name, ready: p.ready, kind: p.kind })) },
       upstream,
       modelsAvailable: models.available,
       modelCount: models.models.length,
@@ -298,6 +306,8 @@ export class JobManager {
       stats: job.stats || null,
       resultReady: job.status === 'done',
       queuePosition: job.status === 'queued' && this.queue.indexOf(job) >= 0 ? this.queue.indexOf(job) + 1 : null,
+      ocrProviderId: job.options?.ocrProvider || null,
+      ocrProviderName: job.stats?.ocrProviderName || job.options?.ocrProviderLabel || null,
     };
   }
 
@@ -370,6 +380,7 @@ export class JobManager {
         pages: meta.pages || '1-3',
         mode: ['auto', 'force', 'off'].includes(meta.mode) ? meta.mode : 'auto',
         glossary: String(meta.glossary || '').slice(0, 8000),
+        ocrProvider: String(meta.ocrProvider || '').slice(0, 64),
         sessionId: meta.sessionId || '',
         ...normalizeUpstreamOptions(meta),
       },
@@ -392,6 +403,12 @@ export class JobManager {
     await this.persistJob(job);
     // Resolve/validate the model before doing expensive OCR work.
     try {
+      const provider = this.ocrProviders.resolve(job.options.ocrProvider || '');
+      job.options.ocrProvider = provider.providerId;
+      job.options.ocrProviderLabel = provider.label;
+      job.options.ocrOptions = provider.options;
+      job.ocrProvider = provider;
+      await this.persistJob(job);
       if (!job.selection.provider || !job.selection.model) {
         const models = await listConfiguredModels(this.ctx, meta.sessionId);
         if (models.default) job.selection = { provider: models.default.provider, model: models.default.model };
@@ -546,6 +563,10 @@ export class JobManager {
       checkAbort();
       const pageNumbers = parsePageSpec(job.options.pages, opened.numPages);
       job.totalPagesAll = opened.numPages;
+      if (job.ocrProvider?.kind !== 'bundled') {
+        this.setProgress(job, { totalPages: pageNumbers.length, currentPage: 0, message: `已选 ${pageNumbers.length} 页，将交由原版 ${job.ocrProvider.providerName} 云端 OCR 驱动处理，再翻译排版…` });
+        return pageNumbers;
+      }
       this.setProgress(job, { totalPages: pageNumbers.length, currentPage: 0, message: `共 ${opened.numPages} 页，本次处理 ${pageNumbers.length} 页` });
       for (let i = 0; i < pageNumbers.length; i += 1) {
         checkAbort();
@@ -601,17 +622,19 @@ export class JobManager {
         this.setProgress(job, { overall: 1, stage: 'extracting', stageProgress: 0, message: '本地 OCR/版面识别线程正处理另一任务，等待中…' });
       }
       const pageNumbers = await this.withLocalWorker(() => this.extractJob(job, signal, checkAbort), signal);
+      job.cloudPageNumbers = pageNumbers;
       const allBlocks = job.layouts.flatMap((p) => p.blocks);
       const totalBlocks = allBlocks.length;
-      if (totalBlocks === 0) throw new Error('No translatable text was found on the selected pages. Try OCR mode for scanned pages or check the page range.');
-      let target = resolveTargetLanguage(job.requestedTarget, allBlocks);
+      const cloudOcr = job.ocrProvider?.kind !== 'bundled';
+      if (totalBlocks === 0 && !cloudOcr) throw new Error('No translatable text was found on the selected pages. Try OCR mode for scanned pages or check the page range.');
+      let target = cloudOcr ? (job.requestedTarget === 'auto' ? 'zh-CN' : job.requestedTarget) : resolveTargetLanguage(job.requestedTarget, allBlocks);
       job.resolvedTarget = target;
       job.status = 'translating';
       void this.persistJob(job);
       if (target !== 'zh-CN') {
         throw new Error('原版 RetainPDF 翻译引擎当前固定生成简体中文；请将目标语言设为“自动检测”或“简体中文”。');
       }
-      this.setProgress(job, { overall: 28, stage: 'translating', stageProgress: 0, totalBlocks, doneBlocks: 0, message: `共 ${totalBlocks} 个文本块，正在使用${job.selection.provider}/${job.selection.model}调用原版 RetainPDF 翻译引擎…` });
+      this.setProgress(job, { overall: 28, stage: 'translating', stageProgress: 0, totalBlocks, doneBlocks: 0, message: cloudOcr ? `正在通过原版 ${job.ocrProvider.providerName} OCR 驱动解析所选页面…` : `共 ${totalBlocks} 个文本块，正在使用${job.selection.provider}/${job.selection.model}调用原版 RetainPDF 翻译引擎…` });
       const result = await runUpstreamPipeline({
         ctx: this.ctx,
       selection: job.selection,
@@ -619,11 +642,12 @@ export class JobManager {
         originalFile: job.inputFile,
         pages: pageNumbers,
         docName: job.filename,
-        pageNumbers: job.layouts.map((p) => p.pageNumber),
+        pageNumbers: cloudOcr ? pageNumbers : job.layouts.map((p) => p.pageNumber),
         jobDir: job.dir,
         targetLanguage: target,
         glossary: job.options.glossary,
         upstreamOptions: { translation: job.options.translation, render: job.options.render },
+        cloudOcr: cloudOcr ? { provider: job.ocrProvider.providerId, options: job.options.ocrOptions || {}, credential: this.ocrProviders.credentialFor(job.ocrProvider.providerId) } : null,
         modelLabel: `${job.selection.provider}/${job.selection.model}`,
         signal,
         onProgress: (event) => {
@@ -681,12 +705,15 @@ export class JobManager {
         job.warnings.push(`已请求原版精修（${result.requestedRefine}），但本次未生成精修报告；详情见插件日志，译文已按原版流程渲染。`);
       }
       job.stats = {
-        pages: job.layouts.length,
+        pages: cloudOcr ? pageNumbers.length : job.layouts.length,
         totalPagesInDocument: job.totalPagesAll || job.layouts.length,
-        totalBlocks,
-        translatedBlocks,
+        totalBlocks: cloudOcr ? Number(result.upstreamTranslatedItems || result.translatedBlocks || 0) : totalBlocks,
+        translatedBlocks: cloudOcr ? Number(result.translatedBlocks || result.upstreamTranslatedItems || 0) : translatedBlocks,
         warnings: job.warnings.length,
-        ocrPages: job.layouts.filter((p) => p.usedOcr).map((p) => p.pageNumber),
+        ocrPages: cloudOcr ? pageNumbers : job.layouts.filter((p) => p.usedOcr).map((p) => p.pageNumber),
+        usedCloudOcr: cloudOcr,
+        ocrProviderId: job.options.ocrProvider || null,
+        ocrProviderName: job.options.ocrProviderLabel || job.options.ocrProvider || null,
         linesDrawn: Number(fit.measured_blocks ?? fit.blocks ?? totalBlocks),
         shrunkBlocks: Number(fit.shrunk_blocks || 0),
         truncatedBlocks: Number(fit.emergency_blocks || 0),
