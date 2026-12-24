@@ -731,7 +731,7 @@ export class JobManager {
         preparation: result.requestedPreparation || 'off',
         refineMode: result.requestedRefine || 'off',
         refineSummary: result.refineSummary || null,
-        renderEngine: result.requestedRenderEngine || 'rpr_fit',
+        renderEngine: result.requestedRenderEngine || 'typst',
         tablesMode: result.requestedTables || 'keep',
         tablesSummary: result.tablesSummary || null,
         tocMode: result.requestedToc || 'agent',

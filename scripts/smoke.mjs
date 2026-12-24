@@ -81,15 +81,15 @@ assert.equal(checkedOptions.translation.refine, 'review_and_fix');
 assert.equal(checkedOptions.translation.workers, 3);
 assert.equal(checkedOptions.translation.tables, 'translate');
 assert.equal(checkedOptions.translation.toc, 'translate');
-assert.equal(checkedOptions.render.engine, 'rpr_fit');
+assert.equal(checkedOptions.render.engine, 'typst', 'only the original Typst renderer is accepted');
 assert.equal(checkedOptions.render.pdfCompressDpi, 144);
 assert.equal(checkedOptions.render.sourceCleanupStrategy, 'typst_fill');
 const fallbackOptions = normalizeUpstreamOptions({ translation: { engine: 'bogus', mode: 'invalid', workers: 999, refine: 'nope' }, render: { engine: 'bogus', pdfCompressDpi: -1, bodyFontSizeFactor: 'NaN' } });
 assert.equal(fallbackOptions.translation.engine, 'legacy');
-assert.equal(fallbackOptions.translation.mode, 'fast');
-assert.equal(fallbackOptions.translation.workers, 1);
+assert.equal(fallbackOptions.translation.mode, 'sci', 'defaults align with upstream frontend: scientific mode');
+assert.equal(fallbackOptions.translation.workers, 50, 'defaults align with upstream frontend: 50 request workers');
 assert.equal(fallbackOptions.translation.refine, 'off');
-assert.equal(fallbackOptions.render.engine, 'rpr_fit');
+assert.equal(fallbackOptions.render.engine, 'typst');
 assert.equal(fallbackOptions.render.pdfCompressDpi, 0);
 assert.equal(fallbackOptions.render.bodyFontSizeFactor, 0.95);
 
@@ -119,8 +119,7 @@ assert.equal(upstreamMeta.commit, 'f358e606185c823505c5e00d33b9e2cdbba29d51');
 assert.equal(upstreamMeta.license, 'MIT');
 assert.ok(upstreamMeta.vendoredPackages.includes('retainpdf_translation_agent'));
 assert.ok(upstreamMeta.vendoredPackages.includes('retainpdf_toc_agent'));
-const engineMeta = await fs.readFile(path.join(root, 'vendor', 'retain-pdf', 'backend', 'rendering-engine', 'UPSTREAM'), 'utf8');
-assert.match(engineMeta, /commit=aba7be899676190c3e6b64ebbc2d85f9c7335be9/, 'native rpr engine must come from the pinned upstream commit');
+await assert.rejects(fs.access(path.join(root, 'vendor', 'retain-pdf', 'backend', 'rendering-engine')), 'self-developed rpr engine must not be bundled');
 await fs.access(path.join(root, 'vendor', 'retain-pdf', 'backend', 'packages', 'retainpdf2doc', 'dist', 'cli.mjs'));
 await fs.access(path.join(root, 'assets', 'fonts', 'source-han-serif', 'SourceHanSerifSC-Regular.otf'));
 await fs.access(path.join(root, 'assets', 'fonts', 'source-han-serif', 'SourceHanSerifSC-Bold.otf'));
@@ -232,7 +231,7 @@ try {
     assert.ok(pipeline.translatedBlocks >= 3);
     assert.ok(Object.values(pipeline.translations['1']).some((text) => text.includes('原版管线中文译文')));
     assert.ok(pipeline.fitSummary.blocks >= 3);
-    assert.equal(pipeline.requestedRenderEngine, 'rpr_fit');
+    assert.equal(pipeline.requestedRenderEngine, 'typst');
     assert.equal(pipeline.wordError, '', `upstream Word export should succeed: ${pipeline.wordError}`);
     assert.ok(pipeline.wordFile, 'upstream Word export should produce translated.docx');
     const wordBytes = await fs.readFile(pipeline.wordFile);
@@ -241,7 +240,7 @@ try {
     assert.equal(docxProbe.status, 0, docxProbe.stderr || docxProbe.stdout);
     assert.match(docxProbe.stdout, /has_text True/);
     const pipelineSummary = JSON.parse(await fs.readFile(path.join(tempDir, 'upstream-job', 'artifacts', 'pipeline_summary.json'), 'utf8'));
-    assert.equal(pipelineSummary.render_engine.effective, 'rpr_fit', `native rpr_fit engine must not fall back: ${JSON.stringify(pipelineSummary.render_engine)}`);
+    assert.equal(pipelineSummary.render_engine.effective, 'typst', `original Typst renderer should be effective: ${JSON.stringify(pipelineSummary.render_engine)}`);
     assert.ok(capturedPrompts.length >= 1, 'upstream translation engine must call the DSH gateway');
     assert.ok(capturedPrompts.some((p) => p.user.includes('【当前原文开始】') && p.user.includes('翻译')), 'prompt must come from upstream RetainPDF');
     const outputFile = pipeline.outputFile;
@@ -258,7 +257,7 @@ try {
     assert.equal(Buffer.from(png.png).subarray(1, 4).toString('latin1'), 'PNG');
     assert.ok(png.png.length > 4000, 'rendered translated page should contain visible text');
 
-    // Upstream agent engine + render-time review + native rpr_fit + Word export.
+    // Upstream agent engine + render-time review + original Typst + Word export.
     capturedPrompts.length = 0;
     const advancedDir = path.join(tempDir, 'advanced-job');
     await fs.mkdir(advancedDir, { recursive: true });
@@ -273,7 +272,7 @@ try {
       jobDir: advancedDir,
       targetLanguage: 'zh-CN',
       glossary: 'RetainPDF=保留排版|level=preferred|note=产品名\nlayout=版式|level=canonical|context=typography',
-      upstreamOptions: { translation: { engine: 'agent', refine: 'review_only', preparation: 'off' }, render: { engine: 'rpr_fit', pdfCompressDpi: 0, bodyFontSizeFactor: 0.95, bodyLeadingFactor: 1.08 } },
+      upstreamOptions: { translation: { engine: 'agent', refine: 'review_only', preparation: 'off' }, render: { engine: 'typst', pdfCompressDpi: 0, bodyFontSizeFactor: 0.95, bodyLeadingFactor: 1.08 } },
       modelLabel: 'demo/deepseek-test',
       signal: new AbortController().signal,
       onProgress: () => {},
@@ -355,4 +354,4 @@ try {
   await fs.rm(tempDir, { recursive: true, force: true });
 }
 
-console.log('smoke ok: manifest, options, DSH gateway, legacy + agent translation, review-only refine, native rpr_fit rendering, Word export and OCR extraction passed.');
+    console.log('smoke ok: manifest, options, DSH gateway, legacy + agent translation, review-only refine, original Typst rendering, Word export and OCR extraction passed.');

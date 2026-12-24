@@ -343,6 +343,8 @@ def run(plan_path: Path) -> int:
     # ---- Upstream render workflow (optional refine/editorial + layout + QA) ----
     render_options = dict(plan.get("render") or {})
     refine_mode = str(translation_options.get("refine") or "off")
+    # This plugin intentionally exposes only the original Typst layout engine.
+    render_engine = "typst"
     emit("rendering", 0.81, "原版精修与排版引擎正在处理译文…" if refine_mode != "off" else "原版排版渲染引擎正在生成译文 PDF…")
     import retainpdf_base
     from retainpdf_pipeline.foundation.shared.stage_specs import RenderStageSpec
@@ -364,7 +366,7 @@ def run(plan_path: Path) -> int:
             "body_leading_factor": float(render_options.get("bodyLeadingFactor", 1.08)),
             "compile_workers": int(render_options.get("compileWorkers", 1)),
             "credential_ref": "env:RETAINPDF_GATEWAY_TOKEN",
-            "engine": str(render_options.get("engine") or "rpr_fit"),
+            "engine": render_engine,
             "end_page": -1,
             "font_unify_mode": str(render_options.get("fontUnifyMode") or "role_min"),
             "inner_bbox_dense_shrink_x": 0.0,
@@ -485,7 +487,7 @@ def run(plan_path: Path) -> int:
         "requestedTranslationMode": translation_mode,
         "requestedPreparation": preparation,
         "requestedRefine": refine_mode,
-        "requestedRenderEngine": str(render_options.get("engine") or "rpr_fit"),
+        "requestedRenderEngine": render_engine,
         "requestedTables": tables_mode,
         "requestedToc": toc_mode,
         "tablesSummary": tables_summary if isinstance(tables_summary, dict) else {"status": str(tables_summary)},

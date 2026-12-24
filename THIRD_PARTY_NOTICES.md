@@ -16,13 +16,6 @@ upstream project is MIT-licensed, Copyright (c) 2026 RetainPDF contributors.
   (date 2026-12-03). Source is vendored unmodified except for omitted
   `__pycache__` files; see `vendor/retain-pdf/UPSTREAM.json`. Licensed under
   the MIT License, Copyright (c) 2026 RetainPDF contributors.
-- **rpr rendering engine** (`vendor/retain-pdf/backend/rendering-engine/`):
-  copied from the same upstream commit's `backend/rendering-engine`, which
-  mirrors [`retain-pdf-rendering`](https://github.com/wxyhgk/retain-pdf-rendering)
-  commit `aba7be899676190c3e6b64ebbc2d85f9c7335be9` (see its `UPSTREAM` and
-  `engine/COMMIT`). MIT License; the upstream `engine/LICENSE` is retained.
-  Runtime Node dependencies are pinned to `fontkit 2.0.4` and
-  `mathjax-full 3.2.2` in the plugin `package.json`.
 - **retainpdf2doc / VisualTeX** (`vendor/retain-pdf/backend/packages/retainpdf2doc/`):
   copied from the upstream commit; MIT package with vendored VisualTeX
   (`LICENSE-VISUALTEX`, `NOTICE.md`) and Latin Modern Math fonts/notices
@@ -89,8 +82,6 @@ generation) after v2 removed the JS PDF writer.
 | `onnxruntime-node` | 1.31.1 | MIT | https://github.com/microsoft/onnxruntime |
 | `pdfjs-dist` | 4.10.38 | Apache-2.0 | https://github.com/mozilla/pdf.js |
 | `yaml` | 2.8.1 | ISC | https://github.com/eemeli/yaml |
-| `fontkit` | 2.0.4 | MIT | https://github.com/foliojs/fontkit |
-| `mathjax-full` | 3.2.2 | Apache-2.0 | https://github.com/mathjax/MathJax-src |
 | `pdf-lib` (dev/test only) | 1.17.1 | MIT | https://github.com/Hopding/pdf-lib |
 | `esbuild` (dev/build only) | 0.28.0 | MIT | https://github.com/evanw/esbuild |
 | `fflate` (dev/build only; bundled into retainpdf2doc dist) | 0.8.2 | MIT | https://github.com/101arrowz/fflate |

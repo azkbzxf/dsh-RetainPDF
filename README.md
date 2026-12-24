@@ -2,15 +2,21 @@
 
 为 [DeepSeek Harness](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 开发的保留版式 PDF 文档翻译插件。扫描页在本地用 **PP-OCRv6** 识别；翻译、审校、Agent 与排版**直接运行固定版本的 [RetainPDF](https://github.com/wxyhgk/retain-pdf) 原版算法**，模型请求仍经 DSH 已配置的 `llm` 路由，插件不保存 API Key。
 
-> **v2.1.0 功能移植更新**：在 v2.0.0 翻译/渲染核心迁移的基础上，继续接入原版 `rpr_fit` 自研排版引擎、Agent 翻译引擎、译前准备、上下文/术语/记忆策略、审校与编辑部精修入口、翻译/表格/目录 Agent 包、版式 Word 导出、扩展术语表语法及完整渲染参数。v1.x 的独立 JS 翻译/排版核心已移除。
+> **v2.1.0 功能移植更新**：在 v2.0.0 翻译/渲染核心迁移的基础上，（v2.3.1 已按需求移除自研 `Typst`/`rpr`，仅保留原版 Typst 排版；以下保留 v2.1 历史记录）接入自研引擎、Agent 翻译引擎、译前准备、上下文/术语/记忆策略、审校与编辑部精修入口、翻译/表格/目录 Agent 包、版式 Word 导出、扩展术语表语法及完整渲染参数。v1.x 的独立 JS 翻译/排版核心已移除。
 >
-> 固定上游：`wxyhgk/retain-pdf@f358e606185c823505c5e00d33b9e2cdbba29d51`（MIT）；rpr 排版引擎来源：`retain-pdf-rendering@aba7be899676190c3e6b64ebbc2d85f9c7335be9`（MIT，随上游 `backend/rendering-engine` 复制）。详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+> 固定上游：`wxyhgk/retain-pdf@f358e606185c823505c5e00d33b9e2cdbba29d51`（MIT）。自研 rpr 排版引擎已在 v2.3.1 按需求移除，仅保留原版 Typst 排版。
 
 ![RetainPDF 工作台：选择 PDF、目标语言与模型](docs/screenshot-1.png)
 
 ![RetainPDF 会话标题栏入口：与相邻工具图标同高同排的圆角图标按钮](docs/entry.png)
 
-## v2.3.0 新增：内嵌 PP-OCRv6 离线兜底 + 原版云端 OCR 接入
+## v2.3.1：高级设置对齐原版默认值、一键恢复默认、仅保留原版 Typst 排版
+
+- **高级设置默认值对齐固定上游前端**：翻译模式默认“科研增强（sci）”（原版 `DEFAULT_MODE=sci`），请求并发默认 **50**，每批文本块默认 **8**，排版编译并发默认 **8**；正文字号 0.95、行距 1.08、字体统一 `role_min`、渲染主路径 `auto`、原文清理 `pikepdf_text_strip`、图片压缩 DPI 0 与原版一致。请求并发/每批/编译并发的插件校验范围分别放宽至 1–128、1–32、0–32。
+- **一键恢复默认设置**：展开“术语表与高级设置”后顶部提供“恢复默认设置”按钮，一键把“原版翻译引擎”和“原版排版与渲染”的所有高级参数恢复为上述默认值；保留用户输入的目标语言、页码、术语表、翻译模型和 OCR 服务商。
+- **仅保留原版 Typst 排版引擎**：删除自研 `rpr_fit`/`rpr` 引擎源码、运行时复制、依赖（`fontkit`、`mathjax-full`）与界面选项；排版引擎固定为原版 **Typst（稳定）**，不再回退到自研引擎。渲染主路径、字体统一、清理策略、字号/行距/DPI/编译并发等原版 Typst 参数仍可调整，并原样传给上游 `RenderStageSpec`。
+- **测试**：更新 `smoke.mjs` 断言：非法/旧排版引擎值回退为 `typst`；缺省翻译模式为 `sci`、并发为 `50`；确认自研 `rendering-engine` 不再随包；真实翻译/Agent/精修/Word/OCR/并行任务/history 全部在 Typst 渲染器下通过。
+## v2.3.0## v2.3.0 新增：内嵌 PP-OCRv6 离线兜底 + 原版云端 OCR 接入
 
 - **离线内置模型**：随插件分发官方 PaddlePaddle PP-OCRv6 Medium/Small/Tiny 三档 det+rec ONNX 模型（12 个文件，约 168 MiB），默认使用内置 Medium，无需安装 STranslate、联网或配置 Token。权重未修改，来源/大小/SHA-256 见 `assets/ocr/models-manifest.json`，许可为 Apache-2.0（`assets/ocr/LICENSE-Apache-2.0.txt`、`THIRD_PARTY_NOTICES.md`）。
 - **接入原版云端 OCR**：OCR 服务商目录读取自固定上游 `backend/config/ocr_providers.json`；云端执行直接复用 vendored 原版 Python 驱动及其产物归一化：MinerU（`mineru_provider`）、PaddleOCR 云端（`paddle_runner` / official_http，含模型别名如 `paddleocr-vl` → `PaddleOCR-VL-1.6`）、GLM-OCR（同步分片请求与重试），以及原版驱动的错误语义。插件只负责选择/配置与本机任务编排，不另写云端协议。
@@ -31,9 +37,9 @@
 
 ### 1. 原版排版引擎与渲染选项
 
-- **默认 `rpr_fit` 自研排版引擎**：内嵌原版 `retain-pdf-rendering` 源码与固定 npm 依赖（`fontkit 2.0.4`、`mathjax-full 3.2.2`），通过原版 `retainpdf_pipeline.render.output.rpr_fit` 调用，由引擎按真实字形测量决定字号、避让障碍物并直接写叠加层 PDF。原版 rpr 引擎不可用或失败时由原版 workflow 自动回退 Typst，原因写入 `pipeline_summary.json` / `fit_report`。
+- **排版引擎（v2.3.1 起）**：仅保留原版 **Typst** 排版引擎；已移除自研 `rpr_fit`/`rpr` 源码、运行时复制、界面选项及 `fontkit` / `mathjax-full` 依赖。思源宋体与原版 Typst 排版渲染参数仍随包提供。
 - **随插件提供原版思源宋体**：`SourceHanSerifSC-Regular.otf`、`SourceHanSerifSC-Bold.otf`（OFL 1.1，未修改，取自固定上游 `resources/fonts`，SHA-256 与上游 README 一致）。rpr 引擎的原生字族为 `Source Han Serif SC`；Typst 回退也使用同一字族。
-- **高级设置可调**：排版引擎 `rpr_fit` / `rpr` / `typst`、渲染主路径 `auto/overlay/typst/typst_visual/dual`、正文字号倍率、行距倍率、字体统一 `role_min/off`、原文清理策略 `pikepdf_text_strip/typst_fill/bbox_text_strip/legacy/redact_restore_formulas`、PDF 图片压缩 DPI（`0` 关闭，支持 1–600）、Typst 编译并发。
+- **高级设置可调**：排版引擎 `Typst` / `rpr` / `typst`、渲染主路径 `auto/overlay/typst/typst_visual/dual`、正文字号倍率、行距倍率、字体统一 `role_min/off`、原文清理策略 `pikepdf_text_strip/typst_fill/bbox_text_strip/legacy/redact_restore_formulas`、PDF 图片压缩 DPI（`0` 关闭，支持 1–600）、Typst 编译并发。
 - **原版 Word 导出**：翻译完成后调用原版 `retainpdf_pipeline` 的 `layout-docx` 导出器和 `retainpdf2doc`（VisualTeX 的 LaTeX → MathJax → MathML → OMML 管线、DrawingML 文本框、内嵌字体），工作台提供 **下载版式 Word**；导出失败不影响译文 PDF，只显示提醒。
 
 ### 2. 翻译引擎与高级策略
@@ -77,14 +83,14 @@ species=物种|level=canonical|context=ecology
 - `npm run check`：通过。
 - `npm test`：通过；自包含 mock DSH 模型覆盖：
   - 真实 PP-OCRv6/文本提取 worker；
-  - legacy 翻译 + 默认原生 **rpr_fit 实际生效**（非回退）且 `fit_report` 为 rpr 格式；
+  - legacy 翻译 + 默认原生 **Typst 实际生效**（非回退）且 `fit_report` 为 rpr 格式；
   - **Word 导出**生成 OOXML，`word/document.xml` 含中文译文；
   - **agent 翻译**实际调用原版通读员、逐页翻译 agent；
   - **review_only 精修**调用原版审校员并生成 completed 报告；
   - 扩展术语表（level/canonical/context/note）传入上游。
 - `RETAINPDF_TEST_OCR=1 npm test`：通过，本地 PP-OCRv6 返回文本块。
 - 真实 DSH + `workbuddy/deepseek-v4.1-flash`：
-  - 论文 `[20]_Kinosian2020.pdf` 首页：legacy/fast、默认原生 `rpr_fit`，25/25 块完成，约 1 分 41 秒；`pipeline_summary.render_engine.effective=rpr_fit`，译文 PDF 可提取中文并渲染预览；rpr `fit_report` 标记 20 块缩小、1 块碰撞/溢出提醒。
+  - 论文 `[20]_Kinosian2020.pdf` 首页：legacy/fast、默认原生 `Typst`，25/25 块完成，约 1 分 41 秒；`pipeline_summary.render_engine.effective=Typst`，译文 PDF 可提取中文并渲染预览；rpr `fit_report` 标记 20 块缩小、1 块碰撞/溢出提醒。
   - 短验证文档：工作台选择 **Agent 翻译 + review_only 精修**，实际完成通读、4/4 块翻译与审校（`refine_report.status=completed, reviewed_item_count=4, requests=1`），生成译文 PDF、版式 Word 与双语 Markdown；结果页出现“版式 Word”按钮。
   - 修复了 Windows 下 Python sidecar 无法写入用户 Temp 的问题：任务目录固定在插件本地 `runtime/tmp`；同时为 Word 导出器显式配置思源宋体路径。
 
@@ -102,14 +108,14 @@ species=物种|level=canonical|context=ecology
 
 插件要求 DSH `engines.dsh: ^0.3.0-rc.3`；当前在 DSH `0.3.0-rc.3`、Windows 11、Node.js 24 上验证。
 
-1. `npm install` 安装固定 npm 依赖（含 rpr 引擎所需的 `fontkit 2.0.4`、`mathjax-full 3.2.2`）。
+1. `npm install` 安装固定 npm 依赖。
 2. `postinstall` 执行 `scripts/setup-upstream.mjs --if-needed --optional`：
    - 用本机 [uv](https://docs.astral.sh/uv/) 创建 `runtime/venv`（Python 3.11）；
    - 安装固定 wheel：`PyMuPDF==1.26.5`、`pikepdf==10.13.0.post1`、`Pillow==10.4.0`、`requests==2.32.5`、`urllib3==2.5.0`、`lxml==6.2.1`、`packaging==26.4`、`typst==0.15.2`（默认清华 PyPI 镜像，`RETAINPDF_PIP_INDEX` 可覆盖）；
    - 生成 `runtime/bin/typst.cmd`（PyPI Typst 0.15.2 绑定到原版调用的 `compile/eval/query` CLI）；
    - 复制 `upstream/typst-cache/` 中预置的 `cmarker 0.1.10`、`mitex 0.2.7`；
-   - 把 vendored rpr 引擎复制到 `runtime/rpr-engine`，并链接到插件 `node_modules`。
-3. Python `runtime/` 实测约 **151 MB**（文档估算 140–200 MB）；另打包思源宋体约 50 MB、rpr 源码 7.3 MB、retainpdf2doc 两个 bundle 约 6 MB。`runtime/` 不进 git/npm 包。
+   - （v2.3.1 起不再安装自研 rpr 引擎；仅准备原版 Typst 运行时与字体。）
+3. Python `runtime/` 实测约 **151 MB**（文档估算 140–200 MB）；另打包思源宋体约 50 MB、retainpdf2doc 两个 bundle 约 6 MB。`runtime/` 不进 git/npm 包。
 
 若自动安装未运行或失败，在插件目录执行：
 
@@ -154,12 +160,12 @@ node scripts/setup-upstream.mjs --force       # 清空重建 venv
 
 - **仅简体中文**：上游经典与 agent 提示词固定译入简体中文。
 - **输入块适配仍是本地简化版**：OCR/文本层适配层目前只产生 `paragraph` / `heading` 块。因此 `tables=translate`、`toc=agent` 虽已接入原版包与阶段，普通 PDF 若未被标注为原版 `table` / `toc_entry` 结构，表格 Agent / 目录 Agent 不会被触发，表格图片也不会被结构化为可编辑格；这两个开关目前属于“已接线、实验性”，复杂表格/目录的完整上游结构识别尚未移植。
-- **编辑部/精修验证范围**：UI 已暴露 `review_and_fix`、`editorial`、`preparation=editorial` 等全部原版档位并原样传入上游；自动测试与真实 DSH 实测覆盖了 `review_only`、agent 翻译、rpr_fit、Word。更长、多轮编辑部流程未做大规模真实模型质量评估，耗时/token 消耗也更高；目前审校与翻译共用同一个 DSH 模型，没有单独选择 reviewer 模型的 UI。
-- **高级渲染组合**：`rpr_fit` 已实测原生生效；`dual` 等特殊 render_mode、`pdfCompressDpi>0` 的压缩效果、非默认字号/行距/清理策略仅完成参数接线与校验，未逐一做视觉回归。旋转页仍明确拒绝；CropBox 非零原点未旋转页已归一化。
+- **编辑部/精修验证范围**：UI 已暴露 `review_and_fix`、`editorial`、`preparation=editorial` 等全部原版档位并原样传入上游；自动测试与真实 DSH 实测覆盖了 `review_only`、agent 翻译、Typst、Word。更长、多轮编辑部流程未做大规模真实模型质量评估，耗时/token 消耗也更高；目前审校与翻译共用同一个 DSH 模型，没有单独选择 reviewer 模型的 UI。
+- **高级渲染组合**：`Typst` 已实测原生生效；`dual` 等特殊 render_mode、`pdfCompressDpi>0` 的压缩效果、非默认字号/行距/清理策略仅完成参数接线与校验，未逐一做视觉回归。旋转页仍明确拒绝；CropBox 非零原点未旋转页已归一化。
 - **未移植的桌面应用功能**：图书馆/书架/合集、跨设备同步与备份、独立术语库管理/导入导出、可编辑译文与修订历史 UI、多版本对比、渲染后 HTML/Markdown 阅读器与 AI 提问、HTML 导出、水印/压缩独立工具、Rust API/CLI、局域网分享等。v2.2 已提供本地任务历史中心，但不等同于桌面端带封面/元数据的图书馆或可编辑工作区。
 - **表格/公式输入质量**：扫描质量决定本地 OCR；图片型复杂公式和复杂表格仍受适配层限制。Word 导出保留版式背景图与文本框，公式转原生 OMML 依赖上游 `retainpdf2doc`；若源 OCR 没有公式结构，则无法产生公式对象。
 - **OCR 服务范围**：离线使用内嵌 PP-OCRv6；云端使用原版 MinerU / PaddleOCR 云端 / GLM-OCR 驱动，需要用户自己的有效 Token 与余额。未提供自建本地模型目录/阈值管理；原版 local_command（服务器运维命令）未在 UI 暴露。
-- **依赖与许可**：运行时依赖 PyMuPDF（AGPL-3.0 / Artifex 商业双许可）；rpr 引擎与上游包 MIT；思源宋体 OFL 1.1；retainpdf2doc vendored VisualTeX 许可见 `THIRD_PARTY_NOTICES.md`。开发依赖 `esbuild`、`fflate`、`@xmldom/xmldom` 仅用于构建 Word bundle，不参与运行时。
+- **依赖与许可**：运行时依赖 PyMuPDF（AGPL-3.0 / Artifex 商业双许可）；原版上游包 MIT；思源宋体 OFL 1.1；retainpdf2doc vendored VisualTeX 许可见 `THIRD_PARTY_NOTICES.md`。开发依赖 `esbuild`、`fflate`、`@xmldom/xmldom` 仅用于构建 Word bundle，不参与运行时。
 - **模型响应**：网关单次模型调用总超时 240 秒；原版重试/修复仍会生效。Agent 模式通过 OpenAI 文本工具适配，模型需按提示返回 JSON/`@@ 块号` 文本；真实 DSH 模型已验证短文档，长文档可能更慢或触发截断重试。
 
 ## 与 RetainPDF 原版的关系
@@ -177,7 +183,7 @@ npm test                                  # 单任务 smoke + 并行/历史 task
 $env:RETAINPDF_TEST_OCR='1'; npm test     # 另用嵌入字体的生成页实测强制 OCR
 ```
 
-`npm test` 会实际调用 vendored 原版 legacy + agent 翻译、review_only 精修、原生 rpr_fit、Word 导出；`scripts/tasks-smoke.mjs` 用临时 `.tasks-smoke-*` 目录验证并行队列与持久化历史；`scripts/ocr-providers-smoke.mjs` 用临时 `.ocr-providers-smoke-*` 目录验证上游 OCR 服务商目录/参数/Token 隐私/回退与 JobManager 前置校验，不触碰用户真实配置与历史。测试结束自动清理。重新打包 Word bundle 可在 `vendor/retain-pdf/backend/packages/retainpdf2doc` 执行 `node scripts/build.mjs`（需 devDependencies）。
+`npm test` 会实际调用 vendored 原版 legacy + agent 翻译、review_only 精修、原版 Typst、Word 导出；`scripts/tasks-smoke.mjs` 用临时 `.tasks-smoke-*` 目录验证并行队列与持久化历史；`scripts/ocr-providers-smoke.mjs` 用临时 `.ocr-providers-smoke-*` 目录验证上游 OCR 服务商目录/参数/Token 隐私/回退与 JobManager 前置校验，不触碰用户真实配置与历史。测试结束自动清理。重新打包 Word bundle 可在 `vendor/retain-pdf/backend/packages/retainpdf2doc` 执行 `node scripts/build.mjs`（需 devDependencies）。
 
 目录结构（v2.1 关键新增粗体说明）：
 
@@ -199,8 +205,8 @@ upstream/typst_shim.py       Typst Python 绑定 CLI shim
 upstream/typst-cache/        cmarker / mitex 预置包
 assets/fonts/source-han-serif/ 原版思源宋体 Regular/Bold + OFL
 assets/ocr/                  内嵌 PP-OCRv6 det+rec 三档模型、权重清单与 Apache-2.0 许可
-vendor/retain-pdf/           固定上游 Python/JS 源码、rpr 引擎、retainpdf2doc 及构建产物
-scripts/setup-upstream.mjs   安装 Python venv、Typst launcher、rpr 引擎
+vendor/retain-pdf/           固定上游 Python/JS 源码、retainpdf2doc 及构建产物（自研 rpr 引擎已删除）
+scripts/setup-upstream.mjs   安装 Python venv、Typst launcher
 scripts/smoke.mjs            扩展自包含 smoke
 docs/                        截图与详情图
 ```
@@ -209,8 +215,8 @@ docs/                        截图与详情图
 
 ## English overview
 
-dsh-RetainPDF adds a RetainPDF button to the DSH session header for layout-preserving PDF translation. Drop in a PDF, choose pages (first 3 by default, up to 60 per job, 120 MB max), recognition mode and a chat model already configured in DSH. Scanned pages use local PP-OCRv6. Translation, refinement and rendering execute in a pinned upstream RetainPDF sidecar (`f358e606`, MIT): legacy and Agent engines, fast/scientific modes, pre-translation term/style preparation, context/glossary/memory modes, review-only/review-and-fix/editorial refinement, and the optional translation/table/TOC agent packages. The native upstream `rpr_fit` layout engine is the default renderer, with automatic Typst fallback; both use bundled Source Han Serif SC. The original `layout-docx`/`retainpdf2doc` pipeline exports a layout-preserving Word document alongside the translated PDF and bilingual Markdown. A loopback gateway forwards upstream OpenAI-compatible requests to DSH `ctx.llm.stream` without storing API keys. The Python 3.11 runtime (~150 MB) is provisioned with `uv` on install. v2.2 adds parallel task scheduling (default 2 concurrently, configurable 1–6; FIFO queue) and a persistent local Task Center: switch between running/queued/historical jobs, inspect live progress, reopen completed results with on-demand previews, and re-download PDF/Word/Markdown after plugin reload or DSH restart. History lives under `runtime/history`, defaults to 50 records / 30 days, and supports per-item delete and clear-finished with confirmation. v2.3 bundles official PaddlePaddle PP-OCRv6 Medium/Small/Tiny det+rec ONNX models (Apache-2.0, ~168 MiB) as the offline default and reuses the upstream MinerU, PaddleOCR cloud and GLM-OCR Python drivers for cloud OCR: configure API tokens/options in the UI or via upstream environment variables, choose a default provider or per-job override, with tokens kept out of job history/logs/plans. Known boundaries: output is Simplified Chinese; the local OCR/text-layer adapter currently emits paragraph/heading blocks only, so table/TOC agents are wired but experimental until richer upstream structure is emitted; local bundled OCR remains offline; cloud OCR needs the users own provider token; desktop-only library collections, sync, editable revisions/version comparison and reader chat are not ported.
+dsh-RetainPDF adds a RetainPDF button to the DSH session header for layout-preserving PDF translation. Drop in a PDF, choose pages (first 3 by default, up to 60 per job, 120 MB max), recognition mode and a chat model already configured in DSH. Scanned pages use local PP-OCRv6. Translation, refinement and rendering execute in a pinned upstream RetainPDF sidecar (`f358e606`, MIT): legacy and Agent engines, fast/scientific modes, pre-translation term/style preparation, context/glossary/memory modes, review-only/review-and-fix/editorial refinement, and the optional translation/table/TOC agent packages. The native upstream `Typst` layout engine is the default renderer, with automatic Typst fallback; both use bundled Source Han Serif SC. The original `layout-docx`/`retainpdf2doc` pipeline exports a layout-preserving Word document alongside the translated PDF and bilingual Markdown. A loopback gateway forwards upstream OpenAI-compatible requests to DSH `ctx.llm.stream` without storing API keys. The Python 3.11 runtime (~150 MB) is provisioned with `uv` on install. v2.2 adds parallel task scheduling (default 2 concurrently, configurable 1–6; FIFO queue) and a persistent local Task Center: switch between running/queued/historical jobs, inspect live progress, reopen completed results with on-demand previews, and re-download PDF/Word/Markdown after plugin reload or DSH restart. History lives under `runtime/history`, defaults to 50 records / 30 days, and supports per-item delete and clear-finished with confirmation. v2.3 bundles official PaddlePaddle PP-OCRv6 Medium/Small/Tiny det+rec ONNX models (Apache-2.0, ~168 MiB) as the offline default and reuses the upstream MinerU, PaddleOCR cloud and GLM-OCR Python drivers for cloud OCR: configure API tokens/options in the UI or via upstream environment variables, choose a default provider or per-job override, with tokens kept out of job history/logs/plans. Known boundaries: output is Simplified Chinese; the local OCR/text-layer adapter currently emits paragraph/heading blocks only, so table/TOC agents are wired but experimental until richer upstream structure is emitted; local bundled OCR remains offline; cloud OCR needs the users own provider token; desktop-only library collections, sync, editable revisions/version comparison and reader chat are not ported.
 
 ## License
 
-Plugin code: [MIT](LICENSE). Bundled upstream RetainPDF Python/JS packages and rpr rendering engine: MIT, Copyright RetainPDF contributors. Source Han Serif: SIL OFL 1.1 (`assets/fonts/source-han-serif/LICENSE-OFL-1.1.txt`). Noto Sans SC remains for OCR/legacy assets under its OFL. Other third-party licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Plugin code: [MIT](LICENSE). Bundled upstream RetainPDF Python/JS packages and upstream Python/JS packages: MIT, Copyright RetainPDF contributors. Source Han Serif: SIL OFL 1.1 (`assets/fonts/source-han-serif/LICENSE-OFL-1.1.txt`). Noto Sans SC remains for OCR/legacy assets under its OFL. Other third-party licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

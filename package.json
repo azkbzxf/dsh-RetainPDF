@@ -1,9 +1,9 @@
 {
   "name": "dsh-retainpdf",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "private": true,
   "type": "module",
-  "description": "DSH plugin: layout-preserving PDF translation using pinned upstream RetainPDF engines (rpr_fit, Agent, refinement, Word), with parallel multi-task scheduling, persistent local task history, bundled offline PP-OCRv6 models, upstream cloud OCR providers (MinerU/PaddleOCR/GLM-OCR) and DSH model routing.",
+  "description": "DSH plugin: layout-preserving PDF translation using pinned upstream RetainPDF engines (Typst layout, Agent, refinement, Word), with parallel multi-task scheduling, persistent local task history, bundled offline PP-OCRv6 models, upstream cloud OCR providers (MinerU/PaddleOCR/GLM-OCR) and DSH model routing.",
   "license": "MIT",
   "author": "azkbzxf",
   "repository": {
@@ -79,8 +79,6 @@
   },
   "dependencies": {
     "@napi-rs/canvas": "0.1.80",
-    "fontkit": "2.0.4",
-    "mathjax-full": "3.2.2",
     "onnxruntime-node": "1.31.1",
     "pdfjs-dist": "4.10.38",
     "yaml": "2.8.1"

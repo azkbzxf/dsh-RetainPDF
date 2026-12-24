@@ -84,34 +84,6 @@ async function installTypstLauncher() {
   }
 }
 
-async function installRprEngine() {
-  const source = path.join(ROOT, 'vendor', 'retain-pdf', 'backend', 'rendering-engine');
-  if (!fs.existsSync(path.join(source, 'engine', 'bin', 'rpr-fit.js'))) return;
-  const target = path.join(RUNTIME, 'rpr-engine');
-  // Refresh the tiny engine wrapper and fallback fonts; node_modules is a
-  // link to the plugin's already-installed pinned dependencies.
-  await fsp.rm(target, { recursive: true, force: true });
-  await fsp.mkdir(target, { recursive: true });
-  await fsp.cp(path.join(source, 'engine'), path.join(target, 'engine'), { recursive: true });
-  for (const name of ['package.json', 'package-lock.json', 'UPSTREAM']) {
-    const from = path.join(source, name);
-    if (fs.existsSync(from)) await fsp.copyFile(from, path.join(target, name));
-  }
-  const linked = path.join(target, 'node_modules');
-  try {
-    await fsp.symlink(path.join(ROOT, 'node_modules'), linked, process.platform === 'win32' ? 'junction' : 'dir');
-  } catch (error) {
-    console.warn(`[dsh-RetainPDF] Could not link rpr engine node_modules (${error?.message || error}). The original rpr engine will fall back to Typst until npm dependencies are available.`);
-    return;
-  }
-  const required = ['fontkit', 'mathjax-full'];
-  if (required.every((name) => fs.existsSync(path.join(linked, name, 'package.json')))) {
-    console.log('[dsh-RetainPDF] Original rpr_fit layout engine ready at runtime/rpr-engine.');
-  } else {
-    console.warn('[dsh-RetainPDF] rpr engine dependencies are incomplete; run npm install. The renderer will fall back to Typst.');
-  }
-}
-
 async function main() {
   const ifNeeded = process.argv.includes('--if-needed');
   const force = process.argv.includes('--force');
@@ -119,7 +91,6 @@ async function main() {
     const status = checkRuntime();
     if (status.ok) {
       await installTypstLauncher();
-      await installRprEngine();
       console.log('[dsh-RetainPDF] Upstream Python/Typst runtime already provisioned.');
       return;
     }
@@ -147,7 +118,6 @@ async function main() {
   ]);
   if (install.status !== 0) throw new Error(`uv pip install failed (exit ${install.status})`);
   await installTypstLauncher();
-  await installRprEngine();
   const status = checkRuntime();
   if (!status.ok) throw new Error(`Runtime verification failed: ${status.reason}`);
   console.log('[dsh-RetainPDF] Upstream runtime ready at runtime/venv.');

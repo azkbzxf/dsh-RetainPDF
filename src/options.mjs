@@ -6,13 +6,13 @@
  */
 export const TRANSLATION_DEFAULTS = Object.freeze({
   engine: 'legacy',
-  mode: 'fast',
+  mode: 'sci',
   preparation: 'off',
   contextMode: 'needed',
   glossaryMode: 'matched',
   memoryMode: 'matched',
-  workers: 1,
-  batchSize: 1,
+  workers: 50,
+  batchSize: 8,
   refine: 'off',
   refineMaxItems: 300,
   refineMaxTokens: 400000,
@@ -21,7 +21,8 @@ export const TRANSLATION_DEFAULTS = Object.freeze({
 });
 
 export const RENDER_DEFAULTS = Object.freeze({
-  engine: 'rpr_fit',
+  // Only the original Typst layout engine is exposed by this plugin.
+  engine: 'typst',
   mode: 'auto',
   fontFamily: 'Source Han Serif SC',
   bodyFontSizeFactor: 0.95,
@@ -29,7 +30,7 @@ export const RENDER_DEFAULTS = Object.freeze({
   fontUnifyMode: 'role_min',
   sourceCleanupStrategy: 'pikepdf_text_strip',
   pdfCompressDpi: 0,
-  compileWorkers: 1,
+  compileWorkers: 8,
 });
 
 const TRANSLATION_MODES = ['fast', 'sci'];
@@ -38,7 +39,7 @@ const CONTEXT_MODES = ['needed', 'all', 'off'];
 const GLOSSARY_MODES = ['matched', 'all', 'off'];
 const MEMORY_MODES = ['matched', 'broad', 'off'];
 const REFINE_MODES = ['off', 'review_only', 'review_and_fix', 'editorial'];
-const RENDER_ENGINES = ['typst', 'rpr', 'rpr_fit'];
+const RENDER_ENGINES = ['typst'];
 const RENDER_MODES = ['auto', 'overlay', 'typst', 'typst_visual', 'dual'];
 const FONT_UNIFY_MODES = ['role_min', 'off'];
 const SOURCE_CLEANUP = ['pikepdf_text_strip', 'typst_fill', 'bbox_text_strip', 'legacy', 'redact_restore_formulas'];
@@ -68,8 +69,8 @@ export function normalizeTranslationOptions(raw = {}) {
     contextMode: pick(source.contextMode, CONTEXT_MODES, d.contextMode),
     glossaryMode: pick(source.glossaryMode, GLOSSARY_MODES, d.glossaryMode),
     memoryMode: pick(source.memoryMode, MEMORY_MODES, d.memoryMode),
-    workers: numberIn(source.workers, 1, 8, d.workers, { integer: true }),
-    batchSize: numberIn(source.batchSize, 1, 8, d.batchSize, { integer: true }),
+    workers: numberIn(source.workers, 1, 128, d.workers, { integer: true }),
+    batchSize: numberIn(source.batchSize, 1, 32, d.batchSize, { integer: true }),
     refine: pick(source.refine, REFINE_MODES, d.refine),
     refineMaxItems: numberIn(source.refineMaxItems, 0, 10000, d.refineMaxItems, { integer: true }),
     refineMaxTokens: numberIn(source.refineMaxTokens, 0, 5000000, d.refineMaxTokens, { integer: true }),
@@ -90,7 +91,7 @@ export function normalizeRenderOptions(raw = {}) {
     fontUnifyMode: pick(source.fontUnifyMode, FONT_UNIFY_MODES, d.fontUnifyMode),
     sourceCleanupStrategy: pick(source.sourceCleanupStrategy, SOURCE_CLEANUP, d.sourceCleanupStrategy),
     pdfCompressDpi: numberIn(source.pdfCompressDpi, 0, 600, d.pdfCompressDpi, { integer: true }),
-    compileWorkers: numberIn(source.compileWorkers, 0, 8, d.compileWorkers, { integer: true }),
+    compileWorkers: numberIn(source.compileWorkers, 0, 32, d.compileWorkers, { integer: true }),
   };
 }
 

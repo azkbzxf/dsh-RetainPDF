@@ -117,7 +117,10 @@ window.__ModuleLoader__.load({
         'adv.cleanup': '原文清理策略',
         'adv.compressDpi': 'PDF 图片压缩 DPI',
         'adv.compileWorkers': '排版编译并发',
-        'adv.fieldHint': '默认值沿袭原版：快速模式、自动渲染。科研增强、译前准备、精修和编辑部模式会额外调用所选 DSH 模型；文本块较多时请控制并发与页数。',
+        'adv.resetTitle': '高级设置',
+        'adv.reset': '恢复默认设置',
+        'adv.resetHint': '一键恢复原版默认高级参数（不影响术语表、翻译模型、OCR 服务商和页码）',
+        'adv.fieldHint': '默认值对齐原版：科研增强模式、请求并发 50、每批 8 块、排版编译并发 8、正文字号 0.95 / 行距 1.08、自动渲染、仅原版 Typst 排版引擎。科研增强、译前准备、精修和编辑部模式会额外调用所选 DSH 模型；文本块较多时请控制并发与页数。',
         'model.autoNote': '默认选中当前会话使用的模型，可在下拉框中切换为 DSH 里已配置的其他模型。',
         'model.none': 'DSH 中没有发现可用模型。请先在设置中配置模型，再回到这里。',
         'model.loadFailed': '读取模型列表失败：{msg}',
@@ -390,7 +393,10 @@ window.__ModuleLoader__.load({
         'adv.cleanup': 'Source cleanup strategy',
         'adv.compressDpi': 'PDF image compression DPI',
         'adv.compileWorkers': 'Render compile concurrency',
-        'adv.fieldHint': 'Defaults follow upstream (fast mode, automatic rendering). Scientific mode, preparation, refinement and editorial call the selected DSH model for extra work; keep pages and concurrency modest.',
+        'adv.resetTitle': 'Advanced settings',
+        'adv.reset': 'Restore defaults',
+        'adv.resetHint': 'Restore the original default advanced parameters in one click (glossary, translation model, OCR provider and page range are kept)',
+        'adv.fieldHint': 'Defaults match upstream: Scientific mode, 50 request workers, 8 items per batch, 8 render compile workers, font scale 0.95 / leading 1.08, automatic rendering, original Typst layout engine only. Scientific mode, preparation, refinement and editorial call the selected DSH model for extra work; keep pages and concurrency modest.',
         'model.autoNote': 'The model used by the current session is preselected. Choose any other model configured in DSH from the list.',
         'model.none': 'No models were found in DSH. Configure a model in Settings first, then return here.',
         'model.loadFailed': 'Could not load the model list: {msg}',
@@ -586,11 +592,11 @@ window.__ModuleLoader__.load({
     // ---------------------------------------------------------------- store --
     const defaultTranslationOptions = {
       engine: 'legacy', mode: 'fast', preparation: 'off', contextMode: 'needed', glossaryMode: 'matched', memoryMode: 'matched',
-      workers: 1, batchSize: 1, refine: 'off', refineMaxItems: 300, refineMaxTokens: 400000, tables: 'keep', toc: 'agent',
+      workers: 50, batchSize: 8, refine: 'off', refineMaxItems: 300, refineMaxTokens: 400000, tables: 'keep', toc: 'agent',
     };
     const defaultRenderOptions = {
-      engine: 'rpr_fit', mode: 'auto', fontFamily: 'Source Han Serif SC', bodyFontSizeFactor: 0.95, bodyLeadingFactor: 1.08,
-      fontUnifyMode: 'role_min', sourceCleanupStrategy: 'pikepdf_text_strip', pdfCompressDpi: 0, compileWorkers: 1,
+      engine: 'typst', mode: 'auto', fontFamily: 'Source Han Serif SC', bodyFontSizeFactor: 0.95, bodyLeadingFactor: 1.08,
+      fontUnifyMode: 'role_min', sourceCleanupStrategy: 'pikepdf_text_strip', pdfCompressDpi: 0, compileWorkers: 8,
     };
     const initialOptions = { target: 'auto', pages: '1-3', mode: 'auto', provider: '', model: '', glossary: '', ocrProvider: '', translation: { ...defaultTranslationOptions }, render: { ...defaultRenderOptions } };
     function freshState(sessionId = null) {
@@ -820,6 +826,16 @@ window.__ModuleLoader__.load({
       const renderOptions = { ...defaultRenderOptions, ...(options.render || {}) };
       const setTranslationOption = (key, value) => store.set({ options: { ...store.state.options, translation: { ...transOptions, [key]: value } } });
       const setRenderOption = (key, value) => store.set({ options: { ...store.state.options, render: { ...renderOptions, [key]: value } } });
+      const resetAdvancedOptions = () => {
+        const current = store.state.options;
+        store.set({
+          options: {
+            ...current,
+            translation: { ...defaultTranslationOptions },
+            render: { ...defaultRenderOptions },
+          },
+        });
+      };
       const advancedSelect = (labelKey, value, onChange, choices) => h('label', { className: 'rp-adv-field' },
         h('span', { className: 'rp-adv-label' }, t(labelKey)),
         h('span', { className: 'rp-select-wrap' },
@@ -1021,6 +1037,10 @@ window.__ModuleLoader__.load({
               glossaryOpen ? h('div', { className: 'rp-glossary-body' },
                 h('textarea', { className: 'rp-input rp-textarea', rows: 4, maxLength: 8000, 'aria-label': t('label.glossary'), value: options.glossary, placeholder: t('glossary.placeholder'), onChange: (e) => setOption('glossary', e.target.value), spellCheck: false }),
                 h('div', { className: 'rp-field-hint' }, t('glossary.hint')),
+                h('div', { className: 'rp-adv-toolbar' },
+                  h('div', { className: 'rp-adv-toolbar-title' }, h(Icon, { name: 'layers', size: 14 }), h('span', null, t('adv.resetTitle'))),
+                  h('button', { type: 'button', className: 'rp-btn rp-btn-ghost rp-btn-small rp-adv-reset', onClick: resetAdvancedOptions, title: t('adv.resetHint'), 'aria-label': t('adv.resetHint') }, h(Icon, { name: 'refresh', size: 13 }), t('adv.reset')),
+                ),
                 h('div', { className: 'rp-adv-section' },
                   h('div', { className: 'rp-adv-title' }, t('adv.translationTitle')),
                   h('div', { className: 'rp-adv-grid' },
@@ -1031,8 +1051,8 @@ window.__ModuleLoader__.load({
                     advancedSelect('adv.contextMode', transOptions.contextMode, (value) => setTranslationOption('contextMode', value), [['needed', 'adv.context.needed'], ['all', 'adv.context.all'], ['off', 'adv.context.off']]),
                     advancedSelect('adv.glossaryMode', transOptions.glossaryMode, (value) => setTranslationOption('glossaryMode', value), [['matched', 'adv.glossary.matched'], ['all', 'adv.glossary.all'], ['off', 'adv.glossary.off']]),
                     advancedSelect('adv.memoryMode', transOptions.memoryMode, (value) => setTranslationOption('memoryMode', value), [['matched', 'adv.memory.matched'], ['broad', 'adv.memory.broad'], ['off', 'adv.memory.off']]),
-                    advancedNumber('adv.workers', transOptions.workers, (value) => setTranslationOption('workers', value), 1, 8, 1),
-                    advancedNumber('adv.batchSize', transOptions.batchSize, (value) => setTranslationOption('batchSize', value), 1, 8, 1),
+                    advancedNumber('adv.workers', transOptions.workers, (value) => setTranslationOption('workers', value), 1, 128, 1),
+                    advancedNumber('adv.batchSize', transOptions.batchSize, (value) => setTranslationOption('batchSize', value), 1, 32, 1),
                     advancedSelect('adv.toc', transOptions.toc, (value) => setTranslationOption('toc', value), [['agent', 'adv.toc.agent'], ['translate', 'adv.toc.translate']]),
                     advancedSelect('adv.tables', transOptions.tables, (value) => setTranslationOption('tables', value), [['keep', 'adv.tables.keep'], ['translate', 'adv.tables.translate']]),
                   ),
@@ -1041,14 +1061,14 @@ window.__ModuleLoader__.load({
                 h('div', { className: 'rp-adv-section' },
                   h('div', { className: 'rp-adv-title' }, t('adv.renderTitle')),
                   h('div', { className: 'rp-adv-grid' },
-                    advancedSelect('adv.renderEngine', renderOptions.engine, (value) => setRenderOption('engine', value), [['typst', 'adv.renderEngine.typst'], ['rpr_fit', 'adv.renderEngine.rpr_fit'], ['rpr', 'adv.renderEngine.rpr']]),
+                    advancedSelect('adv.renderEngine', renderOptions.engine, (value) => setRenderOption('engine', value), [['typst', 'adv.renderEngine.typst']]),
                     advancedSelect('adv.renderMode', renderOptions.mode, (value) => setRenderOption('mode', value), [['auto', 'adv.renderMode.auto'], ['overlay', 'adv.renderMode.overlay'], ['typst', 'adv.renderMode.typst'], ['typst_visual', 'adv.renderMode.typst_visual'], ['dual', 'adv.renderMode.dual']]),
                     advancedSelect('adv.fontUnify', renderOptions.fontUnifyMode, (value) => setRenderOption('fontUnifyMode', value), [['role_min', 'adv.fontUnify.role_min'], ['off', 'adv.fontUnify.off']]),
                     advancedSelect('adv.cleanup', renderOptions.sourceCleanupStrategy, (value) => setRenderOption('sourceCleanupStrategy', value), [['pikepdf_text_strip', 'pikepdf_text_strip'], ['typst_fill', 'typst_fill'], ['bbox_text_strip', 'bbox_text_strip'], ['legacy', 'legacy'], ['redact_restore_formulas', 'redact_restore_formulas']]),
                     advancedNumber('adv.fontScale', renderOptions.bodyFontSizeFactor, (value) => setRenderOption('bodyFontSizeFactor', value), 0.5, 1.5, 0.05),
                     advancedNumber('adv.lineHeight', renderOptions.bodyLeadingFactor, (value) => setRenderOption('bodyLeadingFactor', value), 0.7, 1.8, 0.02),
                     advancedNumber('adv.compressDpi', renderOptions.pdfCompressDpi, (value) => setRenderOption('pdfCompressDpi', value), 0, 600, 50),
-                    advancedNumber('adv.compileWorkers', renderOptions.compileWorkers, (value) => setRenderOption('compileWorkers', value), 0, 8, 1),
+                    advancedNumber('adv.compileWorkers', renderOptions.compileWorkers, (value) => setRenderOption('compileWorkers', value), 0, 32, 1),
                   ),
                 ),
               ) : null,
@@ -1692,6 +1712,10 @@ window.__ModuleLoader__.load({
 .rp-glossary-toggle:hover{color:var(--dsw-alias-label-primary,#182230)}
 .rp-glossary-toggle .rp-chevron{margin-left:auto;display:inline-flex;transition:transform .16s ease}
 .rp-glossary-toggle .rp-chevron.is-open{transform:rotate(180deg)}
+.rp-adv-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:4px;padding:7px 8px 7px 10px;border-radius:9px;border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.2));background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.04))}
+.rp-adv-toolbar-title{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:650;color:var(--dsw-alias-label-primary,#182230)}
+.rp-adv-toolbar-title svg{color:var(--rp-teal,#146f80)}
+.rp-adv-reset{height:28px;gap:5px;padding:0 9px;font-size:11px;border-radius:7px;border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.24))}
 .rp-glossary-body{display:flex;flex-direction:column;gap:6px;padding-top:5px}
 .rp-adv-section{margin-top:7px;padding-top:8px;border-top:1px dashed var(--dsw-alias-border-l1,rgba(127,127,127,.22));display:flex;flex-direction:column;gap:7px}
 .rp-adv-title{font-size:11.5px;font-weight:700;letter-spacing:.02em;color:var(--dsw-alias-label-primary,#182230)}
