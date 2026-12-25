@@ -222,7 +222,18 @@ export async function runUpstreamPipeline({ ctx, selection, layouts, originalFil
   };
   await fsp.writeFile(planPath, JSON.stringify(plan, null, 2), 'utf8');
 
-  const gateway = await startDshGateway(ctx, selection, { signal });
+  const tokenUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, requests: 0 };
+  const addUsage = (usage) => {
+    if (!usage || typeof usage !== 'object') return;
+    tokenUsage.requests += 1;
+    for (const key of ['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'reasoningTokens']) {
+      const value = Number(usage[key]);
+      if (Number.isFinite(value) && value > 0) tokenUsage[key] += value;
+    }
+    const reportedTotal = Number(usage.totalTokens);
+    tokenUsage.totalTokens += Number.isFinite(reportedTotal) && reportedTotal > 0 ? reportedTotal : (Number(usage.inputTokens) || 0) + (Number(usage.outputTokens) || 0);
+  };
+  const gateway = await startDshGateway(ctx, selection, { signal, onUsage: addUsage });
   await fsp.writeFile(path.join(jobRoot, 'specs', 'gateway.json'), JSON.stringify({ baseUrl: gateway.url }, null, 2), 'utf8');
   plan.gatewayUrl = gateway.url;
   await fsp.writeFile(planPath, JSON.stringify(plan, null, 2), 'utf8');
@@ -297,18 +308,19 @@ export async function runUpstreamPipeline({ ctx, selection, layouts, originalFil
         settled = true;
         signal?.removeEventListener('abort', onAbort);
         if (stdoutBuffer.trim()) consumeLine(stdoutBuffer);
-        if (signal?.aborted) { reject(new DOMException('Aborted', 'AbortError')); return; }
-        if (spawnError) { reject(spawnError); return; }
+        const fail = (error) => { error.tokenUsage = tokenUsage; reject(error); };
+        if (signal?.aborted) { const error = new DOMException('Aborted', 'AbortError'); error.tokenUsage = tokenUsage; reject(error); return; }
+        if (spawnError) { fail(spawnError); return; }
         if (code !== 0 || !result) {
           const detail = stderrTail.trim().split(/\r?\n/).filter((l) => l && !l.startsWith('{')).slice(-8).join(' | ');
-          reject(Object.assign(new Error(`原版 RetainPDF 管线执行失败（exit ${code}）${detail ? `：${detail}` : ''}`), { code: 'UPSTREAM_PIPELINE_FAILED', stderr: stderrTail }));
+          fail(Object.assign(new Error(`原版 RetainPDF 管线执行失败（exit ${code}）${detail ? `：${detail}` : ''}`), { code: 'UPSTREAM_PIPELINE_FAILED', stderr: stderrTail }));
           return;
         }
         if (!result.ok) {
-          reject(Object.assign(new Error(result.error || '原版 RetainPDF 管线返回失败'), { code: 'UPSTREAM_PIPELINE_FAILED', stderr: stderrTail }));
+          fail(Object.assign(new Error(result.error || '原版 RetainPDF 管线返回失败'), { code: 'UPSTREAM_PIPELINE_FAILED', stderr: stderrTail }));
           return;
         }
-        resolve(result);
+        resolve({ ...result, tokenUsage });
       });
     });
   } finally {

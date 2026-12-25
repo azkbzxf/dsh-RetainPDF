@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "RetainPDF · 文档翻译",
-    "description": "在会话标题栏点击 RetainPDF，拖入 PDF 即可用 DSH 已配置的模型翻译并保留版式，不保存 API Key。v2.3 随插件内嵌官方 PP-OCRv6 Medium/Small/Tiny 三档本地模型作为离线默认兜底，并接入原版 MinerU、PaddleOCR 云端、GLM-OCR 驱动；可在 OCR 设置中填写 Token、模型版本、语言、公式/表格开关等，设为默认或为单个任务选择，Token 不进入历史与日志。复用固定版本的原版 RetainPDF（MIT）：Legacy/Agent、Fast/科研、译前术语与风格准备、审校/编辑精修、原版 Typst 排版，导出 PDF、版式 Word 与双语 Markdown。支持多任务并行、排队取消与持久化本地历史任务中心。首次安装用 uv 准备 Python 3.11 运行时与 rpr 引擎，并随包安装约 168 MB OCR 权重；云端调用需用户自备 Token。",
+    "description": "在会话标题栏点击 RetainPDF，拖入 PDF 即可用 DSH 已配置的模型翻译并保留版式，不保存 API Key。v2.3 随插件内嵌官方 PP-OCRv6 Medium/Small/Tiny 三档本地模型作为离线默认兜底，并接入原版 MinerU、PaddleOCR 云端、GLM-OCR 驱动；可在 OCR 设置中填写 Token、模型版本、语言、公式/表格开关等，设为默认或为单个任务选择，Token 不进入历史与日志。复用固定版本的原版 RetainPDF（MIT）：Legacy/Agent、Fast/科研、译前术语与风格准备、审校/编辑精修、原版 Typst 排版，导出 PDF、版式 Word 与双语 Markdown。支持多任务并行、排队取消与持久化本地历史任务中心。首次安装用 uv 准备 Python 3.11 运行时与 rpr 引擎，并随包安装约 168 MB OCR 权重；云端调用需用户自备 Token。 v2.4.0 起模型可调用内置 retainpdf_translate_pdf 工具按默认设置翻译并导出，任务显示在历史记录中并统计 Token 用量。",
     "detail": "docs/DETAIL.zh.md"
   }
 }

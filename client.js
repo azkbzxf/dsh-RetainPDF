@@ -177,6 +177,9 @@ window.__ModuleLoader__.load({
         'result.timeStat': '耗时 {time}',
         'result.ocrBadge': 'OCR',
         'result.ocrPages': '其中 {pages} 页使用了本地 OCR',
+        'result.tokensStat': '消耗 {total} tokens（输入 {input} / 输出 {output}）',
+        'result.tokensStatShort': '{total} tokens',
+        'result.tokensTitle': '输入 {input} · 输出 {output} · 缓存读 {cacheRead} · 缓存写 {cacheWrite} · 推理 {reasoning} · 模型请求 {requests} 次',
         'result.engineAgent': '原版 Agent 翻译',
         'result.engineLegacy': '原版 Legacy 翻译',
         'result.refineInfo': '精修 · 审校 {reviewed} 块 · 发现 {findings} · 修正 {applied}',
@@ -228,6 +231,7 @@ window.__ModuleLoader__.load({
         'tasks.retention': '历史仅保存在本机：保留最近 {limit} 条、最多 {days} 天。可删除单条，或一键清空已结束记录；卸载插件不会删除历史。',
         'tasks.otherActive': '另有 {count} 个并行任务',
         'tasks.activeCount': '{count} 个运行中或排队',
+        'tasks.sourceTool': '模型工具调用',
         'ocr.providerLabel': 'OCR 服务商 / 模型',
         'ocr.openSettings': '配置 OCR 云端服务',
         'ocr.closeSettings': '收起设置',
@@ -453,6 +457,9 @@ window.__ModuleLoader__.load({
         'result.timeStat': '{time} elapsed',
         'result.ocrBadge': 'OCR',
         'result.ocrPages': 'Local OCR was used on {pages} of them',
+        'result.tokensStat': '{total} tokens used ({input} input / {output} output)',
+        'result.tokensStatShort': '{total} tokens',
+        'result.tokensTitle': 'Input {input} · Output {output} · Cache read {cacheRead} · Cache write {cacheWrite} · Reasoning {reasoning} · {requests} model requests',
         'result.engineAgent': 'Upstream Agent translation',
         'result.engineLegacy': 'Upstream Legacy translation',
         'result.refineInfo': 'Refine · reviewed {reviewed} · findings {findings} · fixed {applied}',
@@ -504,6 +511,7 @@ window.__ModuleLoader__.load({
         'tasks.retention': 'History stays on this device: keep the latest {limit} records for up to {days} days. Delete individual items or clear finished history at any time; uninstalling the plugin keeps history.',
         'tasks.otherActive': '{count} more parallel job(s)',
         'tasks.activeCount': '{count} running or queued',
+        'tasks.sourceTool': 'Model tool call',
         'ocr.providerLabel': 'OCR provider / model',
         'ocr.openSettings': 'Configure cloud OCR',
         'ocr.closeSettings': 'Hide settings',
@@ -1219,6 +1227,7 @@ window.__ModuleLoader__.load({
           stats.upstreamEngine?.includes('translation-agent') ? h('span', { className: 'rp-fact-pill rp-fact-model' }, t('result.engineAgent')) : h('span', { className: 'rp-fact-pill' }, t('result.engineLegacy')),
           stats.refineMode && stats.refineMode !== 'off' ? h('span', { className: 'rp-fact-pill', title: stats.refineSummary?.stoppedReason || '' }, stats.refineSummary?.summary ? t('result.refineInfo', { reviewed: stats.refineSummary.summary.reviewedItems || 0, findings: stats.refineSummary.summary.findings || 0, applied: stats.refineSummary.summary.fixApplied || 0 }) : t('result.refineMissing', { mode: stats.refineMode })) : null,
           stats.renderEngine ? h('span', { className: 'rp-fact-pill' }, t('result.renderInfo', { engine: stats.renderEngine })) : null,
+          stats.tokenUsage ? h('span', { className: 'rp-fact-pill rp-fact-tokens', title: t('result.tokensTitle', { input: stats.tokenUsage.inputTokens || 0, output: stats.tokenUsage.outputTokens || 0, cacheRead: stats.tokenUsage.cacheReadTokens || 0, cacheWrite: stats.tokenUsage.cacheWriteTokens || 0, reasoning: stats.tokenUsage.reasoningTokens || 0, requests: stats.tokenUsage.requests || 0 }) }, h(Icon, { name: 'sparkles', size: 12 }), t('result.tokensStat', { total: stats.tokenUsage.totalTokens || 0, input: stats.tokenUsage.inputTokens || 0, output: stats.tokenUsage.outputTokens || 0 })) : null,
         ),
         warnings.length ? h('details', { className: 'rp-warnings' },
           h('summary', null, h(Icon, { name: 'alert', size: 14 }), h('span', null, t('result.warnings', { count: warnings.length }))),
@@ -1389,6 +1398,8 @@ window.__ModuleLoader__.load({
                     h('span', null, h(Icon, { name: 'history', size: 12 }), formatTaskTime(job.createdAt)),
                     modelText ? h('span', { title: modelText }, h(Icon, { name: 'sparkles', size: 12 }), modelText) : null,
                     job.pagesRequested ? h('span', null, t('tasks.pages', { pages: job.pagesRequested })) : null,
+                    job.source === 'agent-tool' ? h('span', { className: 'rp-task-source-tag' }, h(Icon, { name: 'scan', size: 12 }), t('tasks.sourceTool')) : null,
+                    job.tokenUsage ? h('span', { title: t('result.tokensTitle', { input: job.tokenUsage.inputTokens || 0, output: job.tokenUsage.outputTokens || 0, cacheRead: job.tokenUsage.cacheReadTokens || 0, cacheWrite: job.tokenUsage.cacheWriteTokens || 0, reasoning: job.tokenUsage.reasoningTokens || 0, requests: job.tokenUsage.requests || 0 }) }, h(Icon, { name: 'sparkles', size: 12 }), t('result.tokensStatShort', { total: job.tokenUsage.totalTokens || 0 })) : null,
                   ),
                 ),
                 h('div', { className: 'rp-task-buttons' },
@@ -1406,6 +1417,7 @@ window.__ModuleLoader__.load({
                   h('span', null, t('result.pagesStat', { pages: stats.pages ?? (job.progress?.totalPages || 0) })),
                   h('span', null, t('result.blocksStat', { blocks: stats.translatedBlocks ?? stats.totalBlocks ?? 0 })),
                   stats.elapsedMs !== undefined ? h('span', null, t('result.timeStat', { time: formatDuration(stats.elapsedMs) })) : null,
+                  stats.tokenUsage ? h('span', { title: t('result.tokensTitle', { input: stats.tokenUsage.inputTokens || 0, output: stats.tokenUsage.outputTokens || 0, cacheRead: stats.tokenUsage.cacheReadTokens || 0, cacheWrite: stats.tokenUsage.cacheWriteTokens || 0, reasoning: stats.tokenUsage.reasoningTokens || 0, requests: stats.tokenUsage.requests || 0 }) }, t('result.tokensStatShort', { total: stats.tokenUsage.totalTokens || 0 })) : null,
                 ),
                 h('div', { className: 'rp-task-downloads' },
                   h('a', { className: 'rp-btn rp-btn-ghost rp-btn-small', href: `${API}/file?job=${encodeURIComponent(job.id)}&kind=pdf`, download: '' }, h(Icon, { name: 'download', size: 13 }), 'PDF'),
@@ -1888,6 +1900,7 @@ window.__ModuleLoader__.load({
 .rp-task-meta{display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;font-size:10.5px;color:var(--dsw-alias-label-secondary,#667085);line-height:1.45}
 .rp-task-meta span{display:inline-flex;align-items:center;gap:4px;min-width:0;overflow-wrap:anywhere}
 .rp-task-meta svg{opacity:.7}
+.rp-task-meta .rp-task-source-tag{padding:1px 6px;border-radius:99px;font-size:9.5px;font-weight:650;color:var(--rp-teal,#146f80);background:color-mix(in srgb,var(--rp-teal,#146f80) 9%,transparent)}
 .rp-task-buttons{flex:none;display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:flex-end}
 .rp-task-buttons .rp-btn{height:30px;padding:0 9px;font-size:11.5px;border-radius:8px}
 .rp-icon-only-btn{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary,#667085);cursor:pointer;flex:none}

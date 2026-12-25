@@ -43,7 +43,7 @@ function readBody(req) {
   });
 }
 
-async function collectModelText(ctx, selection, body, signal) {
+async function collectModelText(ctx, selection, body, signal, onUsage) {
   const llm = ctx.get('llm');
   if (!llm) throw new Error('DSH LLM service is not available');
   const messages = Array.isArray(body.messages) ? body.messages : [];
@@ -80,6 +80,7 @@ async function collectModelText(ctx, selection, body, signal) {
     for await (const chunk of llm.stream(options)) {
       if (chunk?.type === 'text-delta' && typeof chunk.text === 'string') text += chunk.text;
       else if (chunk?.type === 'block-end' && chunk.block?.type === 'text' && typeof chunk.block.text === 'string') completedBlocks.push(chunk.block.text);
+      else if (chunk?.type === 'usage' && chunk.usage) onUsage?.(chunk.usage);
       else if (chunk?.type === 'finish') finish = chunk.reason;
     }
   } finally {
@@ -135,7 +136,7 @@ export async function startDshGateway(ctx, selection, options = {}) {
       const raw = await readBody(req);
       let body;
       try { body = JSON.parse(raw || '{}'); } catch { sendJson(res, 400, { error: { message: 'Invalid JSON body', type: 'invalid_request_error' } }); return; }
-      const content = await collectModelText(ctx, selection, body, controller.signal);
+      const content = await collectModelText(ctx, selection, body, controller.signal, options.onUsage);
       if (controller.signal.aborted) { sendJson(res, 499, { error: { message: 'Aborted', type: 'abort' } }); return; }
       const id = `chatcmpl-${crypto.randomBytes(8).toString('hex')}`;
       const created = Math.floor(Date.now() / 1000);

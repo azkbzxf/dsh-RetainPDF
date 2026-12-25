@@ -181,6 +181,7 @@ try {
           }
           yield { type: 'text-delta', text: reply.slice(0, 6) };
           yield { type: 'text-delta', text: reply.slice(6) };
+          yield { type: 'usage', usage: { inputTokens: 100, outputTokens: 20, totalTokens: 120, cacheReadTokens: 30, cacheWriteTokens: 4, reasoningTokens: 2 } };
           yield { type: 'finish', reason: { kind: 'stop' } };
         },
       };
@@ -287,6 +288,13 @@ try {
     assert.ok(capturedPrompts.some((p) => p.system.includes('通读员兼术语专员')), 'agent engine should call upstream reader');
     assert.ok(capturedPrompts.some((p) => p.system.includes('学术文档的翻译 agent')), 'agent engine should call upstream translator');
     assert.ok(capturedPrompts.some((p) => p.system.includes('译文审校员')), 'refine should call upstream reviewer');
+    assert.ok(advanced.tokenUsage.requests >= 3, 'token usage should count every model request');
+    assert.equal(advanced.tokenUsage.totalTokens, advanced.tokenUsage.requests * 120);
+    assert.equal(advanced.tokenUsage.inputTokens, advanced.tokenUsage.requests * 100);
+    assert.equal(advanced.tokenUsage.outputTokens, advanced.tokenUsage.requests * 20);
+    assert.equal(advanced.tokenUsage.cacheReadTokens, advanced.tokenUsage.requests * 30);
+    assert.equal(advanced.tokenUsage.cacheWriteTokens, advanced.tokenUsage.requests * 4);
+    assert.equal(advanced.tokenUsage.reasoningTokens, advanced.tokenUsage.requests * 2);
 
     // A shifted MediaBox/CropBox origin is normalised to the visible box.
     const shiftedDoc = await PDFDocument.create();

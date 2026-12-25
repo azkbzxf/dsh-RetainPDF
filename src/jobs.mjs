@@ -153,6 +153,7 @@ export class JobManager {
         layouts: Array.isArray(meta.layouts) ? meta.layouts : [],
         warnings: Array.isArray(meta.warnings) ? meta.warnings : [],
         stats: meta.stats || null,
+        tokenUsage: meta.tokenUsage || meta.stats?.tokenUsage || null,
         error: meta.error || null,
         outputFile: null, markdownFile: null, wordFile: null,
         historyLoaded: true,
@@ -216,7 +217,7 @@ export class JobManager {
     const terminal = TERMINAL_STATUSES.has(job.status);
     return {
       schema: HISTORY_SCHEMA,
-      pluginVersion: this.config.version || '2.2.0',
+      pluginVersion: this.config.version || '2.4.0',
       id: job.id,
       filename: job.filename,
       status: job.status,
@@ -233,6 +234,7 @@ export class JobManager {
       options: job.options,
       progress: job.progress,
       stats: job.stats || null,
+      tokenUsage: job.tokenUsage || job.stats?.tokenUsage || null,
       // Only completed jobs expose page/block data to the historical viewer.
       layouts: job.status === 'done' ? (job.layouts || []).map((layout) => ({
         pageNumber: layout.pageNumber, usedOcr: Boolean(layout.usedOcr), width: layout.width, height: layout.height,
@@ -272,7 +274,7 @@ export class JobManager {
     return {
       ok: true,
       service: 'dsh-retainpdf',
-      version: this.config.version || '2.2.0',
+      version: this.config.version || '2.4.0',
       ocr,
       ocrProviders: { activeId: this.ocrProviders.activeProvider, activeName: this.ocrProviders.definition(this.ocrProviders.activeProvider)?.name || '', items: this.ocrProviders.catalog().providers.map((p) => ({ id: p.id, name: p.name, ready: p.ready, kind: p.kind })) },
       upstream,
@@ -308,6 +310,8 @@ export class JobManager {
       queuePosition: job.status === 'queued' && this.queue.indexOf(job) >= 0 ? this.queue.indexOf(job) + 1 : null,
       ocrProviderId: job.options?.ocrProvider || null,
       ocrProviderName: job.stats?.ocrProviderName || job.options?.ocrProviderLabel || null,
+      source: job.options?.source || 'ui',
+      tokenUsage: job.tokenUsage || job.stats?.tokenUsage || null,
     };
   }
 
@@ -381,6 +385,7 @@ export class JobManager {
         mode: ['auto', 'force', 'off'].includes(meta.mode) ? meta.mode : 'auto',
         glossary: String(meta.glossary || '').slice(0, 8000),
         ocrProvider: String(meta.ocrProvider || '').slice(0, 64),
+        source: meta.source === 'agent-tool' ? 'agent-tool' : 'ui',
         sessionId: meta.sessionId || '',
         ...normalizeUpstreamOptions(meta),
       },
@@ -714,6 +719,7 @@ export class JobManager {
         usedCloudOcr: cloudOcr,
         ocrProviderId: job.options.ocrProvider || null,
         ocrProviderName: job.options.ocrProviderLabel || job.options.ocrProvider || null,
+        tokenUsage: result.tokenUsage || { inputTokens: 0, outputTokens: 0, totalTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, requests: 0 },
         linesDrawn: Number(fit.measured_blocks ?? fit.blocks ?? totalBlocks),
         shrunkBlocks: Number(fit.shrunk_blocks || 0),
         truncatedBlocks: Number(fit.emergency_blocks || 0),
@@ -736,12 +742,14 @@ export class JobManager {
         tablesSummary: result.tablesSummary || null,
         tocMode: result.requestedToc || 'agent',
       };
+      job.tokenUsage = job.stats.tokenUsage;
       job.status = 'done';
       job.updatedAt = Date.now();
       job.completedAt = job.updatedAt;
       this.setProgress(job, { overall: 100, stage: 'done', stageProgress: 1, message: `原版 RetainPDF 翻译完成：${translatedBlocks}/${totalBlocks} 个文本块 · ${job.stats.elapsedMs / 1000 < 1 ? '<1' : Math.round(job.stats.elapsedMs / 1000)} 秒` });
     } catch (error) {
       job.completedAt = Date.now();
+      if (error?.tokenUsage) job.tokenUsage = error.tokenUsage;
       if (this.disposed) {
         job.status = 'error';
         job.error = '任务在插件重载或 DSH 重启时中断，未生成可下载产物；请重新上传后再试。';

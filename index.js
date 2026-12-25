@@ -7,12 +7,13 @@
  * and credentials never enter this plugin.
  */
 import fsp from 'node:fs/promises';
+import path from 'node:path';
 import { JobManager } from './src/jobs.mjs';
 import { listConfiguredModels } from './src/translator.mjs';
 
 export const name = 'dsh-retainpdf';
 export const inject = [];
-export const VERSION = '2.2.0';
+export const VERSION = '2.4.0';
 export const ROUTE_PREFIX = '/plugins/dsh-retainpdf';
 const MAX_UPLOAD_BYTES = 120 * 1024 * 1024;
 const ENVELOPE_TYPE = 'application/vnd.dsh-retainpdf.job+pdf';
@@ -67,6 +68,72 @@ function optionsFromQuery(url, bodyJson = {}) {
 
 export function apply(ctx, config = {}) {
   const manager = new JobManager(ctx, { ...config, version: VERSION });
+  // Expose the same job pipeline to the model as one agent tool. A tool call
+  // creates a regular JobManager task (visible in history, with token usage),
+  // waits for completion, and returns the exported PDF/Word/Markdown paths.
+  ctx.inject(['tools'], (toolsCtx) => {
+    toolsCtx.effect(() => toolsCtx.tools.register({
+      name: 'retainpdf_translate_pdf',
+      description: 'Translate a local PDF into Simplified Chinese while preserving layout, using the installed dsh-RetainPDF plugin with its default settings (offline bundled PP-OCRv6 unless a default cloud provider is configured, original Typst layout, PDF + layout Word + bilingual Markdown exports). Creates a task in the plugin history and waits for it to finish. Use when a user wants a PDF/paper translated or asks for a translated PDF/Word export; pass the PDF path. Defaults to the first 3 pages like the plugin UI; use pages="all" for the whole document.',
+      parameters: {
+        type: 'object',
+        properties: {
+          pdfPath: { type: 'string', description: 'Path to the source PDF. Absolute path preferred; relative paths resolve from the current execution workspace.' },
+          pages: { type: 'string', description: 'Page range such as "1-3", "2,4,6", "5-8", or "all". Defaults to "1-3" (plugin default); use "all" to translate the entire document.' },
+        },
+        required: ['pdfPath'],
+        additionalProperties: false,
+      },
+      output: {
+        schema: { type: 'object' },
+        render: (_args, value) => {
+          if (!value?.ok) return [{ type: 'text', text: value?.message || 'RetainPDF translation failed' }];
+          const usage = value.tokenUsage || {};
+          return [{ type: 'text', text: [
+            `RetainPDF task ${value.jobId} completed for ${value.filename}.`,
+            `Exports: PDF=${value.outputs.pdf}; Word=${value.outputs.word || '(not available)'}; Markdown=${value.outputs.markdown || '(not available)'}`,
+            `Stats: pages=${value.stats.pages}, blocks=${value.stats.translatedBlocks}/${value.stats.totalBlocks}, warnings=${value.warnings.length}`,
+            `Tokens: total=${usage.totalTokens || 0} (input=${usage.inputTokens || 0}, output=${usage.outputTokens || 0}, cacheRead=${usage.cacheReadTokens || 0}, cacheWrite=${usage.cacheWriteTokens || 0}, reasoning=${usage.reasoningTokens || 0}, modelRequests=${usage.requests || 0}).`,
+          ].join('\n') }];
+        },
+      },
+      isConcurrencySafe: () => false,
+      async execute(args, exec) {
+        const requested = String(args?.pdfPath || '').trim();
+        if (!requested) throw new Error('pdfPath is required');
+        const base = exec?.host?.cwd || exec?.agent?.cwd || ctx.get?.('workspace')?.cwd || process.cwd();
+        const resolved = path.isAbsolute(requested) ? requested : path.resolve(base, requested);
+        const stat = await fsp.stat(resolved).catch(() => null);
+        if (!stat || !stat.isFile()) throw new Error(`PDF file not found: ${resolved}`);
+        if (!/\.pdf$/i.test(resolved)) throw new Error(`Expected a .pdf file: ${resolved}`);
+        if (stat.size > MAX_UPLOAD_BYTES) throw new Error(`PDF exceeds the 120 MB limit: ${stat.size} bytes`);
+        const bytes = await fsp.readFile(resolved);
+        const pages = String(args?.pages || '1-3').trim() || '1-3';
+        const job = await manager.createFromBytes(new Uint8Array(bytes), {
+          filename: path.basename(resolved), targetLanguage: 'auto', pages, mode: 'auto',
+          sessionId: exec?.agent?.id || '', source: 'agent-tool',
+        });
+        if (job.status === 'error') throw new Error(job.error || 'RetainPDF could not create the task');
+        let aborted = false;
+        const onAbort = () => { aborted = true; manager.cancelJob(job.id).catch(() => {}); };
+        if (exec?.signal?.aborted) onAbort(); else exec?.signal?.addEventListener('abort', onAbort, { once: true });
+        try {
+          while (['queued', 'extracting', 'translating', 'rendering'].includes(job.status)) {
+            await new Promise((resolve) => setTimeout(resolve, 250));
+          }
+        } finally { exec?.signal?.removeEventListener('abort', onAbort); }
+        if (aborted || job.status === 'cancelled') throw new Error('RetainPDF translation was cancelled');
+        if (job.status !== 'done') throw new Error(job.error || `RetainPDF translation ended with status ${job.status}`);
+        return {
+          ok: true, jobId: job.id, filename: job.filename, status: job.status,
+          outputs: { pdf: job.outputFile || '', word: job.wordFile || '', markdown: job.markdownFile || '' },
+          stats: { pages: job.stats?.pages || 0, totalBlocks: job.stats?.totalBlocks || 0, translatedBlocks: job.stats?.translatedBlocks || 0, elapsedMs: job.stats?.elapsedMs || 0 },
+          tokenUsage: job.stats?.tokenUsage || { inputTokens: 0, outputTokens: 0, totalTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, requests: 0 },
+          warnings: job.warnings || [],
+        };
+      },
+    }), 'dsh-retainpdf: agent translate tool');
+  });
   ctx.inject(['webServer'], (webCtx) => {
     const wrap = (method, fn) => async (req, res) => {
       try {
