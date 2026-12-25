@@ -13,7 +13,7 @@ import { listConfiguredModels } from './src/translator.mjs';
 
 export const name = 'dsh-retainpdf';
 export const inject = [];
-export const VERSION = '2.4.0';
+export const VERSION = '2.5.0';
 export const ROUTE_PREFIX = '/plugins/dsh-retainpdf';
 const MAX_UPLOAD_BYTES = 120 * 1024 * 1024;
 const ENVELOPE_TYPE = 'application/vnd.dsh-retainpdf.job+pdf';
@@ -97,7 +97,9 @@ export function apply(ctx, config = {}) {
           ].join('\n') }];
         },
       },
-      isConcurrencySafe: () => false,
+      // Calls only submit independent JobManager tasks and wait for their own
+      // result; several PDFs may be translated in parallel from one model turn.
+      isConcurrencySafe: () => true,
       async execute(args, exec) {
         const requested = String(args?.pdfPath || '').trim();
         if (!requested) throw new Error('pdfPath is required');

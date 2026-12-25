@@ -10,7 +10,14 @@
 
 ![RetainPDF 会话标题栏入口：与相邻工具图标同高同排的圆角图标按钮](docs/entry.png)
 
-## v2.4.0：Agent 模型可直接调用翻译工具，任务历史与 Token 用量
+## v2.5.0：放宽任务并发与 OCR 并行识别
+
+- **同时运行任务默认从 2 提升到 16**（`maxParallelJobs` / `RETAINPDF_MAX_PARALLEL_JOBS` 可调，范围 1–256）；**运行或排队任务默认从 8 提升到 128**（`maxPendingJobs` / `RETAINPDF_MAX_PENDING_JOBS`，上限 1024）。超出的任务仍按 FIFO 排队。
+- **OCR/版面提取支持多进程并行**：取消 `JobManager` 单一本地 worker 串行门禁，默认最多 **4** 个任务同时执行 PDF.js/PP-OCRv6 本地识别（`extractionConcurrency` / `RETAINPDF_EXTRACTION_WORKERS` 可调 1–32；默认取 `min(4, maxParallelJobs)`）。每个任务在独立子进程中拥有自己的 PDF 会话、ONNX 检测/识别会话和 OCR 引擎，取消/关闭只回收该任务子进程，不互相阻塞。
+- **OCR 内部多线程**：每个子进程的 ONNX Runtime 检测和识别会话使用 `intraOpNumThreads = max(1, min(4, floor(CPU逻辑核数 / 2)))` 的 CPU 线程并行；多任务多进程之间与单任务内部线程同时生效。单页内的检测框识别仍按框顺序执行，单任务内多页 OCR 仍按页顺序执行，以控制内存和避免无界并发。
+- **Agent 工具并发安全**：`retainpdf_translate_pdf` 的 `isConcurrencySafe()` 改为 `true`，模型可在同一轮同时为多篇文献发起多个翻译任务，分别等待各自结果。
+- **验证**：`tasks-smoke.mjs` 新增默认/上限断言和 `extractionActive` 峰值断言（2 个任务同时 OCR/提取，实测峰值 2）；Agent 工具测试断言可并发调用。
+## v2.4.0## v2.4.0：Agent 模型可直接调用翻译工具，任务历史与 Token 用量
 
 - **内置 Agent 工具 `retainpdf_translate_pdf`**：插件启用后自动注册到 DSH `ctx.tools`，模型遇到用户翻译 PDF/文献需求时可直接调用，按插件默认设置创建任务并等待导出完成，返回 `jobId`、导出文件绝对路径（译文 PDF、Word、双语 Markdown）、页数/文本块统计、警告与 Token 用量。
   - 必填 `pdfPath`（源 PDF，最多 120 MB；绝对路径优先，相对路径按当前执行工作区解析；必须 `.pdf`）；可选 `pages`（默认 `"1-3"` 与插件界面默认一致；整篇文献传 `"all"`）。
@@ -34,7 +41,7 @@
 - **测试**：`npm test` 包含 `scripts/ocr-providers-smoke.mjs`（上游目录解析、Token/参数保存与重载、环境变量回退、Token 不出现在目录、Paddle 模型别名与非法选项校验、清除 Token 回退离线内置、JobManager 未配置 Token 前置报错）；`RETAINPDF_TEST_OCR=1 npm test` 还实测内置 PP-OCRv6 的强制 OCR 提取，`tasks-smoke` 验证多任务并行/历史未回归。云端真实账号调用未在自动测试中执行（需要用户自己的 MinerU/PaddleOCR/GLM Token，且可能产生费用）。
 ## v2.2.0 新增：多任务并行与历史任务中心
 
-- **多任务并行**：默认最多同时运行 **2** 个 PDF 翻译任务（可通过 `RETAINPDF_MAX_PARALLEL_JOBS` 或配置 `maxParallelJobs` 调为 1–6），最多 **8** 个任务运行或排队（`RETAINPDF_MAX_PENDING_JOBS` 可调）。超过并发上限的任务进入 FIFO 队列，运行中任务完成/失败/取消后自动启动下一个；每个任务可单独取消、查看进度与切换。原版高级设置中的 `workers` 仍是单任务内部并发，与多任务并发独立。
+- **多任务并行**：默认最多同时运行 **16** 个 PDF 翻译任务（可通过 `RETAINPDF_MAX_PARALLEL_JOBS` 或配置 `maxParallelJobs` 调为 1–256），最多 **128** 个任务运行或排队（`RETAINPDF_MAX_PENDING_JOBS` 可调，上限 1024）；默认最多 4 个任务并行执行本地 OCR/版面提取（`RETAINPDF_EXTRACTION_WORKERS` 可调 1–32）。超过并发上限的任务进入 FIFO 队列，运行中任务完成/失败/取消后自动启动下一个；每个任务可单独取消、查看进度与切换。原版高级设置中的 `workers` 仍是单任务内部并发，与多任务并发独立。
 - **任务中心与历史列表**：工作台标题栏新增“任务中心”按钮及运行中数量徽标；任务中心显示运行中/排队中/已完成/失败/已取消状态、进度条、模型、页码、队列位置、耗时与导出统计，可按“全部 / 进行中 / 已完成 / 未完成”筛选。点击任一任务即可切换到它当前的进度、错误详情、原文/译文对照结果，或返回新建任务。
 - **持久化本地历史**：任务元数据与产物保存在插件本地 `runtime/history/<jobId>/`（`meta.json` 原子写入 + `input.pdf`、`translated.pdf`、`translated.docx`、`bilingual.md`），**关闭插件、重载插件或重启 DSH 后历史仍在**。默认保留最近 **50** 条、最长 **30 天**（`RETAINPDF_HISTORY_ROOT` / 配置 `historyDir`、`maxHistoryJobs`、`historyTtlHours` 可调），超过限制自动清理最旧已结束任务。历史任务的原文/译文页面预览按需重新渲染（不把大图写进历史元数据），可再次下载 PDF / Word / Markdown。
 - **历史管理**：已完成/失败/取消的任务可逐条删除（需二次确认）或“清空已结束记录”（二次确认，不影响运行中和排队任务）。运行中的任务需先取消才能删除。断开/插件重载时尚未完成的任务会保留为明确的“已中断”失败历史，清理未完成的上游临时目录；不会误显示为成功，也不会有缺失产物下载链接。

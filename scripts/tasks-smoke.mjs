@@ -78,14 +78,28 @@ try {
   const bytesA = await makePdf('A');
   const bytesB = await makePdf('B');
   const bytesC = await makePdf('C');
+  const wideDefaults = new JobManager(mockCtx, { historyDir: path.join(tempDir, 'wide-default-history'), version: '2.5.0' });
+  managers.push(wideDefaults);
+  await wideDefaults.ready;
+  assert.equal(wideDefaults.maxParallelJobs, 16, 'default simultaneous jobs widened to 16');
+  assert.equal(wideDefaults.maxUnfinishedJobs, 128, 'default unfinished jobs widened to 128');
+  assert.equal(wideDefaults.extractionLimit, 4, 'default parallel OCR extraction workers = 4');
+  const wideCapped = new JobManager(mockCtx, { historyDir: path.join(tempDir, 'wide-cap-history'), version: '2.5.0', maxParallelJobs: 99999, maxPendingJobs: 99999, extractionConcurrency: 99999 });
+  managers.push(wideCapped);
+  await wideCapped.ready;
+  assert.equal(wideCapped.maxParallelJobs, 256);
+  assert.equal(wideCapped.maxUnfinishedJobs, 1024);
+  assert.equal(wideCapped.extractionLimit, 32);
 
   let maxActive = 0;
   let maxRunning = 0;
+  let maxExtractions = 0;
   let sawQueuedBehindRunning = false;
   let debugTick = 0;
   const sampler = setInterval(() => {
     maxActive = Math.max(maxActive, first.activeJobs);
     maxRunning = Math.max(maxRunning, first.running.size);
+    maxExtractions = Math.max(maxExtractions, first.extractionActive);
     const statuses = [...first.jobs.values()].map((j) => j.status);
     if (statuses.filter((s) => s === 'queued').length === 1 && first.activeJobs === 2) sawQueuedBehindRunning = true;
     if (process.env.RETAINPDF_TASKS_VERBOSE && (debugTick += 1) % 10 === 0) {
@@ -107,6 +121,7 @@ try {
   if (process.env.RETAINPDF_TASKS_VERBOSE) console.error('CHECKPOINT scheduler drained');
   clearInterval(sampler);
   assert.equal(maxActive, 2, `expected peak parallel execution of 2, saw ${maxActive}`);
+  assert.equal(maxExtractions, 2, `two OCR/extraction workers should run simultaneously, saw ${maxExtractions}`);
   assert.equal(maxRunning, 2, `expected two concurrent run promises, saw ${maxRunning}`);
   assert.equal(sawQueuedBehindRunning, true, 'third task should be observed queued behind two active tasks');
   if (process.env.RETAINPDF_TASKS_VERBOSE) console.error('CHECKPOINT assertions basic');

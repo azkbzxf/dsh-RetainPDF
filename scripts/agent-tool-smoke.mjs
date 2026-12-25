@@ -61,7 +61,7 @@ try {
   assert.equal(tool.parameters.type, 'object');
   assert.equal(Object.keys(tool.parameters.properties).includes('pdfPath'), true);
   assert.deepEqual(tool.parameters.required, ['pdfPath']);
-  assert.equal(tool.isConcurrencySafe(), false);
+  assert.equal(tool.isConcurrencySafe(), true, 'model tool calls may launch independent translation tasks concurrently');
   assert.equal(typeof tool.output.render, 'function');
   const exec = { agent: { id: 'agent-tool-smoke-session' }, host: { cwd: tempDir }, signal: new AbortController().signal };
   // Relative path + omitted options: tool translates with plugin defaults.

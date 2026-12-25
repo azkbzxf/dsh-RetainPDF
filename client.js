@@ -1349,10 +1349,10 @@ window.__ModuleLoader__.load({
           ),
         ),
         h('div', { className: 'rp-tasks-capacity' },
-          h('div', { className: 'rp-capacity-pill is-running' }, h(Icon, { name: 'layers', size: 14 }), h('strong', null, runningCount), h('span', null, t('tasks.runningNow', { max: limits.maxParallelJobs || 2 }))),
+        h('div', { className: 'rp-capacity-pill is-running' }, h(Icon, { name: 'layers', size: 14 }), h('strong', null, runningCount), h('span', null, t('tasks.runningNow', { max: limits.maxParallelJobs || 16 }))),
           h('div', { className: 'rp-capacity-pill is-queued' }, h(Icon, { name: 'history', size: 14 }), h('strong', null, queuedCount), h('span', null, t('tasks.queuedNow'))),
           h('div', { className: 'rp-capacity-pill is-done' }, h(Icon, { name: 'check', size: 14 }), h('strong', null, doneCount), h('span', null, t('tasks.doneNow'))),
-          h('div', { className: 'rp-capacity-note' }, t('tasks.capacityNote', { max: limits.maxParallelJobs || 2, queueMax: limits.maxUnfinishedJobs || 8 })),
+        h('div', { className: 'rp-capacity-note' }, t('tasks.capacityNote', { max: limits.maxParallelJobs || 16, queueMax: limits.maxUnfinishedJobs || 128 })),
         ),
         h('div', { className: 'rp-tasks-tabs', role: 'tablist', 'aria-label': t('tasks.title') },
           filters.map(([value, labelKey]) => h('button', {

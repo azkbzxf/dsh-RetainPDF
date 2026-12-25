@@ -21,9 +21,11 @@ import { normalizeUpstreamOptions } from './options.mjs';
 
 const MAX_UPLOAD_BYTES = 120 * 1024 * 1024;
 const MAX_PAGES = 60;
-const DEFAULT_MAX_RUNNING_JOBS = 2;
-const MAX_RUNNING_JOBS_CAP = 6;
-const DEFAULT_MAX_PENDING_JOBS = 8;
+// Widened by default; operators can lower maxParallelJobs for constrained hosts.
+const DEFAULT_MAX_RUNNING_JOBS = 16;
+const MAX_RUNNING_JOBS_CAP = 256;
+const DEFAULT_MAX_PENDING_JOBS = 128;
+const MAX_PENDING_JOBS_CAP = 1024;
 const DEFAULT_HISTORY_LIMIT = 50;
 const HISTORY_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const STALE_ROOT_MS = 24 * 60 * 60 * 1000;
@@ -86,7 +88,16 @@ export class JobManager {
     this.root = this.historyRoot;
     this.baseRoot = process.env.RETAINPDF_TMP_ROOT || path.join(PLUGIN_ROOT, 'runtime', 'tmp');
     this.maxParallelJobs = boundedInt(config.maxParallelJobs ?? config.maxRunningJobs ?? process.env.RETAINPDF_MAX_PARALLEL_JOBS, DEFAULT_MAX_RUNNING_JOBS, 1, MAX_RUNNING_JOBS_CAP);
-    this.maxUnfinishedJobs = boundedInt(config.maxPendingJobs ?? process.env.RETAINPDF_MAX_PENDING_JOBS, DEFAULT_MAX_PENDING_JOBS, this.maxParallelJobs, 24);
+    this.maxUnfinishedJobs = boundedInt(config.maxPendingJobs ?? process.env.RETAINPDF_MAX_PENDING_JOBS, DEFAULT_MAX_PENDING_JOBS, this.maxParallelJobs, MAX_PENDING_JOBS_CAP);
+    // PDF extraction and local OCR run in isolated child processes. Allow
+    // several to start together instead of serializing the whole local phase
+    // behind one worker; each child owns its own OCR engine and PDF session.
+    this.extractionLimit = boundedInt(
+      config.extractionConcurrency ?? config.localWorkers ?? process.env.RETAINPDF_EXTRACTION_WORKERS,
+      Math.min(4, this.maxParallelJobs), 1, 32,
+    );
+    this.extractionActive = 0;
+    this.extractionWaiters = new Set();
     this.maxHistoryJobs = boundedInt(config.maxHistoryJobs, DEFAULT_HISTORY_LIMIT, 1, 500);
     this.historyTtlMs = boundedInt(config.historyTtlHours, 30 * 24, 1, 24 * 365) * 60 * 60 * 1000;
     this.queue = [];
@@ -217,7 +228,7 @@ export class JobManager {
     const terminal = TERMINAL_STATUSES.has(job.status);
     return {
       schema: HISTORY_SCHEMA,
-      pluginVersion: this.config.version || '2.4.0',
+      pluginVersion: this.config.version || '2.5.0',
       id: job.id,
       filename: job.filename,
       status: job.status,
@@ -274,7 +285,7 @@ export class JobManager {
     return {
       ok: true,
       service: 'dsh-retainpdf',
-      version: this.config.version || '2.4.0',
+      version: this.config.version || '2.5.0',
       ocr,
       ocrProviders: { activeId: this.ocrProviders.activeProvider, activeName: this.ocrProviders.definition(this.ocrProviders.activeProvider)?.name || '', items: this.ocrProviders.catalog().providers.map((p) => ({ id: p.id, name: p.name, ready: p.ready, kind: p.kind })) },
       upstream,
@@ -555,14 +566,55 @@ export class JobManager {
     }
   }
 
+  /**
+   * Counting gate for parallel local extraction. Each admitted job gets its
+   * own isolated PipelineWorker child process, so OCR/PDF.js work can overlap
+   * without sharing a PDF session or native OCR engine. Preview rendering
+   * continues to use the single persistent withLocalWorker() preview worker.
+   */
+  async withExtractionSlot(task, signal = null) {
+    const aborted = () => this.disposed || signal?.aborted;
+    if (aborted()) throw new DOMException('Aborted', 'AbortError');
+    while (this.extractionActive >= this.extractionLimit) {
+      await new Promise((resolve, reject) => {
+        const wake = () => { cleanup(); resolve(); };
+        const onAbort = () => { cleanup(); reject(new DOMException('Aborted', 'AbortError')); };
+        const cleanup = () => {
+          this.extractionWaiters.delete(wake);
+          signal?.removeEventListener('abort', onAbort);
+        };
+        this.extractionWaiters.add(wake);
+        signal?.addEventListener('abort', onAbort, { once: true });
+      });
+      if (aborted()) throw new DOMException('Aborted', 'AbortError');
+    }
+    this.extractionActive += 1;
+    try {
+      return await task();
+    } finally {
+      this.extractionActive -= 1;
+      for (const wake of [...this.extractionWaiters]) wake();
+    }
+  }
+
   async extractJob(job, signal, checkAbort) {
-    let worker = null;
+    const worker = new PipelineWorker({
+      onEvent: (message) => {
+        if (message?.event !== 'ocr-step') return;
+        if (signal.aborted || TERMINAL_STATUSES.has(job.status)) return;
+        const label = {
+          'loading-runtime': '加载 ONNX Runtime',
+          'loading-detector': '加载 PP-OCRv6 检测模型',
+          'loading-recognizer': '加载 PP-OCRv6 识别模型',
+          ready: 'OCR 模型就绪',
+        }[message.step] || message.step;
+        this.setProgress(job, { message: `第 ${message.pageNumber} 页：${label}` });
+      },
+    });
     job.status = 'extracting';
     this.setProgress(job, { overall: 2, stage: 'extracting', stageProgress: 0, message: '正在解析 PDF 版面…' });
     void this.persistJob(job);
     try {
-      worker = this.ensureLocalWorker();
-      this.localWorkerJob = job;
       job.worker = worker;
       const opened = await worker.request('open', { file: job.inputFile });
       checkAbort();
@@ -593,7 +645,9 @@ export class JobManager {
       return pageNumbers;
     } finally {
       if (job.worker === worker) job.worker = null;
-      if (this.localWorkerJob === job) this.localWorkerJob = null;
+      // Close this job-owned child even on errors/cancel so its OCR models and
+      // PDF document are released while other extraction slots keep running.
+      await worker.close().catch(() => {});
     }
   }
 
@@ -623,10 +677,10 @@ export class JobManager {
     const checkAbort = () => { if (signal.aborted) throw new DOMException('Aborted', 'AbortError'); };
     try {
       job.status = 'extracting';
-      if (this.localWorkerQueue > 0 || this.localWorkerBusy) {
-        this.setProgress(job, { overall: 1, stage: 'extracting', stageProgress: 0, message: '本地 OCR/版面识别线程正处理另一任务，等待中…' });
+      if (this.extractionActive >= this.extractionLimit) {
+        this.setProgress(job, { overall: 1, stage: 'extracting', stageProgress: 0, message: `本地 OCR/版面识别已达并发上限（${this.extractionLimit}），等待中…` });
       }
-      const pageNumbers = await this.withLocalWorker(() => this.extractJob(job, signal, checkAbort), signal);
+      const pageNumbers = await this.withExtractionSlot(() => this.extractJob(job, signal, checkAbort), signal);
       job.cloudPageNumbers = pageNumbers;
       const allBlocks = job.layouts.flatMap((p) => p.blocks);
       const totalBlocks = allBlocks.length;

@@ -1,6 +1,6 @@
 {
   "name": "dsh-retainpdf",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "private": true,
   "type": "module",
   "description": "DSH plugin: layout-preserving PDF translation with pinned upstream RetainPDF engines (original Typst layout, Agent/refinement, Word export), an agent tool for default translation/export, persistent task history with per-task token usage, and bundled PP-OCRv6 with configurable upstream cloud OCR providers.",
